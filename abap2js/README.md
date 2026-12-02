@@ -48,9 +48,7 @@ ASSIGNING / REFERENCE INTO writes through the row - not supported yet`)
 rather than guess. What it writes where JavaScript differs from ABAP:
 
 - `_bind( s_order-customer )` is `_bind("s_order-customer")`; a `_bind( )` of
-  anything but an attribute or its component is refused. `window_bind_tab( )`
-  takes the table by its name the same way, and its `total` by name where
-  it is an attribute.
+  anything but an attribute or its component is refused.
 - `nav_app_call( NEW zcl_other( ) )` is `nav_app_call("ZCL_OTHER")`.
 - `abap_bool` is a boolean; where ABAP turns it into a string - a string
   template, `CONV string( )`, a `t_arg` row - it is `"X"` or `""`, as ABAP

@@ -7,7 +7,7 @@ const { boxIn, DRAFT_APP, TOK_LEFT } = require("./client");
 const { renderOf } = require("../view-builder");
 
 async function flush(rt) {
-  const { c, app, plain, bound, windowBinds, placeholders, queue, TOK_PREFIX, TOK_RE } = rt;
+  const { c, app, plain, bound, placeholders, queue, TOK_PREFIX, TOK_RE } = rt;
   // ---- flush: resolve the placeholders, prepare, then replay -----------
   // In markup the placeholder is an attribute value, so the wire string
   // that replaces it is escaped as one - what upstream's view builder does
@@ -99,24 +99,6 @@ async function flush(rt) {
         `the path a field's binding is answered with before main( ) returns`);
     }
   }
-  /** window_bind_tab( ), on the table's box - found by reference, as
-   *  _bind( ) finds a field. */
-  const windowBind = async (p) => {
-    // total by reference where the app named a field: the framework looks
-    // the attribute up by it and reads it anew for every response
-    const total = typeof p.total === "number" ? new abap.types.Integer().set(p.total)
-      : boxIn(rt.app, p.total.field, p.total.components);
-    const input = { val: boxIn(rt.app, p.field, p.components), total, event: S(p.event), result: 1 };
-    if (p.window !== undefined) input.window = new abap.types.Integer().set(p.window);
-    return String((await c.z2ui5_if_client$window_bind_tab(input)).get());
-  };
-  for (const p of windowBinds) {
-    const real = await windowBind(p);
-    if (real !== boundPath(p.field)) {
-      throw new Error(`client.window_bind_tab( "${p.field}" ): the runtime bound it as ${real}, not as ` +
-        `${boundPath(p.field)} - the path a field's binding is answered with before main( ) returns`);
-    }
-  }
   // In the order the app made them: a placeholder in another one's
   // arguments was made before it, so it is resolved first.
   for (const [i, p] of placeholders.entries()) {
@@ -134,8 +116,6 @@ async function flush(rt) {
       values[i] = (await c.z2ui5_if_client$_event_client(actionInput(p, { result: 1 }))).get();
     } else if (p.kind === "bind") {
       values[i] = await bindWith(p);
-    } else if (p.kind === "window") {
-      values[i] = await windowBind(p);
     }
   }
 

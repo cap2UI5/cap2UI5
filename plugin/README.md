@@ -115,7 +115,6 @@ the documentation of the JavaScript one.
 | `client->_bind( name )`, `_bind( s_order-customer )` | `client._bind("name")`, `client._bind("s_order-customer")` |
 | `client->_bind( mr_tab->* )` (`mr_tab TYPE REF TO data`) | `client._bind("mr_tab->*")` (`mr_tab = t.ref(…)`) |
 | `client->_bind( val = t_tab path = abap_true )` | `client._bind({ val: "t_tab", path: true })` |
-| ``client->window_bind_tab( val = t_tab total = mv_total event = `ROWS` window = 50 )`` | `client.window_bind_tab({ val: "t_tab", total: "mv_total", event: "ROWS", window: 50 })` |
 | ``client->nav_app_call( app = NEW zcl_other( ) tag = `detail` )`` | `client.nav_app_call({ app: "ZCL_OTHER", tag: "detail" })` |
 | ``client->timer_set( event = `POLL` delay_ms = 5000 )`` | `client.timer_set({ event: "POLL", delay_ms: 5000 })` |
 | ``client->_event( val = `GO` t_arg = VALUE #( ( `x` ) ) )`` | `client._event({ val: "GO", t_arg: ["x"] })` |
@@ -147,42 +146,12 @@ pins, added `check_on_nav_back( )`, `get_nav_tag( )`, `check_nav_pending( )`,
 away - so the client has the six and lacks the others, as an ABAP app on
 1.151.0 does.
 
-**The windowed table** is the app's since 1.151.0: `window_bind_tab( )` binds
-a LARGE result to a list control that the app loads a window at a time, the
-way an OData service answers `$skip`, `$top`, `$orderby` and `$filter`. The
-field holds the rows loaded so far, in the order the browser shows them, and
-`total` says how many there are in all. When the list needs more rows, or
-its columns are sorted or filtered, `main( )` runs with the event the bind
-named and the request in `get( ).r_event_data`. The framework neither sorts
-nor filters nor counts:
-
-```js
-rows = t.table({ id: 0, name: "", price: t.packed(9, 2) });   // the rows loaded so far
-total = 0;                                                    // how many there are in all
-
-async main(client) {
-  if (client.check_on_event("ROWS")) {
-    // { path, reason, skip, top, t_sort, t_filter } - reason: MORE, SORT or FILTER
-    const { reason, skip, top, t_sort } = client.get().r_event_data;
-    const more = await SELECT.from(Books).orderBy(…t_sort).limit(top, skip);
-    this.rows = reason === client.cs_window_reason.more ? [...this.rows, ...more] : more;
-  } else if (client.check_on_event("PRESS")) {
-    // the rows ARE what the browser shows: "/ROWS/5" is this.rows[5]
-    const row = this.rows[Number(client.get_event_arg(1).split("/").pop())];
-    …
-  } else if (client.check_on_navigated()) {
-    client.view_display(`… <Table growing="true"
-      items="${client.window_bind_tab({ val: "rows", total: "total", event: "ROWS", window: 50 })}"> …`);
-  }
-}
-```
-
-`t_sort` is `[{ path, descending }]` and `t_filter`
-`[{ group, path, operator, value1, value2 }]`, as `ty_s_bind_tab_sort` and
-`ty_s_bind_tab_filter` name their components; `path` is the column as the
-model spells it, upper case. The conditions of one group are ORed, the
-groups ANDed. `/__WINDOW/ROWS` in the model carries `TOTAL`, `COUNT` (the
-rows loaded), `SIZE` and `EVENT`.
+**`window_bind_tab( )` is not there.** abap2UI5 removed the windowed table
+after 1.152.0, and the client does not offer it any more - on the pinned
+1.151.0 either, whose interface still declares it; that one name is the
+exception `nav.test.mjs` carries until the pin moves. A large result is
+paged by the app: bind the rows the screen shows with `_bind( )` and read the
+next page on an ordinary event.
 
 What is JavaScript's own, and why:
 
@@ -195,12 +164,6 @@ What is JavaScript's own, and why:
   options, and `follow_up_action( )` in a view attribute return is a
   placeholder that becomes the wire after `main( )` - embed it as it is. An
   `async main` works as well, for an app that does I/O.
-- **`window_bind_tab( )`'s `total` is a number, or the NAME of a number
-  field.** ABAP passes the attribute, `total = mv_total`, and the framework
-  reads it anew for every response - so an event that loads, sorts or
-  filters only sets it and renders no view. A JavaScript value cannot carry
-  that reference, so the field goes by its name, as for `_bind( )`; a number
-  is the value of this render, as `total = lines( lt_all )` is in ABAP.
 - **`client.get_start_param( name )`** answers the framework's own lookup -
   the URL query, the launchpad's startupParameters, the intent's query - for
   every name those three carry, asked before `main( )` runs.
@@ -226,9 +189,8 @@ levels. Component names are UPPERCASE in the model. The whole instance is
 persisted to `cap2ui5.Drafts` after every roundtrip and rebuilt before the
 next, so state survives a restart. As in ABAP, only what the app **binds** is
 part of the model: a field goes to the browser, and the browser can write it,
-once `main( )` has bound it with `client._bind( )` (or `_bind_path( )`,
-`window_bind_tab( )`, a component or a cell of it) - and stays bound for the rest
-of the session. A field no view binds - a price, a role flag, a counter -
+once `main( )` has bound it with `client._bind( )` (or `_bind_path( )`, a
+component or a cell of it) - and stays bound for the rest of the session. A field no view binds - a price, a role flag, a counter -
 stays on the server, in the draft; a MODEL the browser sends for it is
 ignored. A helper that needs the client gets it as an ABAP app does,
 `this.client = client` in `main( )`, without declaring it as a field.
@@ -254,8 +216,7 @@ text into a number, a string into a table, a JavaScript `Date` into a
 initial value. The constructor creates the data, and inside `main( )` the
 field reads and writes as that data - `mr_tab->*`. It is bound dereferenced,
 as `_bind( mr_tab->* )` binds it: `client._bind("mr_tab->*")` answers
-`{/MR_TAB/*}`, and `window_bind_tab( )` takes
-`"mr_tab->*"` as `val`. The browser's edits come back at that node, and the
+`{/MR_TAB/*}`. The browser's edits come back at that node, and the
 draft keeps the data behind the reference. A reference bound without
 `->*`, and a component of the data behind one, are refused.
 

@@ -7,7 +7,9 @@
 // It probes each kind: a 0.1.0 name (isDisplay, bind), the two that were gone
 // before 0.1.0 (isInitial, modelUpdate) - and next to them a z2ui5_if_client
 // method that left the interface with abap2UI5 1.151.0 and so left the client
-// (view_model_update), and the one the client refuses (set_session_stateful).
+// (view_model_update), the one that left it after 1.152.0 and left the client
+// ahead of the pinned runtime (window_bind_tab), and the one the client refuses
+// (set_session_stateful).
 const { defineApp } = require("@cap2ui5/cds-plugin");
 
 const PROBES = {
@@ -16,6 +18,7 @@ const PROBES = {
   isInitial: (client) => client.isInitial,
   modelUpdate: (client) => client.modelUpdate(),
   view_model_update: (client) => client.view_model_update(),
+  window_bind_tab: (client) => client.window_bind_tab({ val: "errors", total: 0, event: "ROWS" }),
   set_session_stateful: (client) => client.set_session_stateful(true),
 };
 

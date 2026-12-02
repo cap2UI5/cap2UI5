@@ -1,5 +1,5 @@
 // t.ref( ): a field TYPE REF TO data. The fixture is srv/apps/refs.js - a
-// table, a windowed table and a string, each behind a data reference and
+// table and a string, each behind a data reference and
 // bound dereferenced; these tests play the browser's part on the wire. The
 // model node of such a field is /<FIELD>/*, and an edit of it comes back
 // there: a cell as `{ "MR_TAB": { "*": { "__delta": { "<row>": { … } } } } }`
@@ -19,33 +19,25 @@ const s = serve();
 const P = (o) => post(s.url, { user: "alice", ...o });
 const ok = (r) => { assert.equal(r.status, 200, r.text.slice(0, 400)); return r; };
 const mainView = (r) => viewXml(r);
-const has = () => Boolean(abap.Classes["Z2UI5_IF_CLIENT"].METHODS.WINDOW_BIND_TAB);
-const LATER = "z2ui5_if_client has no window_bind_tab in this runtime - it came after @abap2ui5/node-runtime 1.148.0";
 const ROWS = [
   { DONE: false, ID: 1, TEXT: "one" },
   { DONE: false, ID: 2, TEXT: "two" },
   { DONE: false, ID: 3, TEXT: "three" },
 ];
 
-test("a t.ref( ) field is the model node /<FIELD>/*, bound dereferenced as _bind( mr_tab->* ) binds it", async (t) => {
-  if (!has()) return t.skip(LATER);
+test("a t.ref( ) field is the model node /<FIELD>/*, bound dereferenced as _bind( mr_tab->* ) binds it", async () => {
   const r = ok(await P({ app: APP }));
   assert.match(mainView(r), /<Table id="items" items="\{\/MR_TAB\/\*\}">/);
   assert.match(mainView(r), /<Input id="name" value="\{\/MR_NAME\/\*\}"\/>/);
-  assert.match(mainView(r), /items="\{\/MR_WIN\/\*\}"/);
   assert.deepEqual(r.json.MODEL.MR_TAB, { "*": ROWS });
   assert.deepEqual(r.json.MODEL.MR_NAME, { "*": "start" }, "the initial value t.ref( ) was given");
-  // the windowed one: four rows in the order QTY descending - the ID 4 1 5 2
-  assert.deepEqual(r.json.MODEL.MR_WIN["*"].map((row) => row.ID), [4, 1, 5, 2]);
-  assert.deepEqual(r.json.MODEL.__WINDOW, { MR_WIN: { "*": { TOTAL: 6, COUNT: 4, SIZE: 4, EVENT: "WIN" } } });
 });
 
-test("the __delta on the * node changes exactly the cells it names, and the draft keeps the data behind the reference", async (t) => {
-  if (!has()) return t.skip(LATER);
+test("the __delta on the * node changes exactly the cells it names, and the draft keeps the data behind the reference", async () => {
   const start = ok(await P({ app: APP }));
   const check = ok(await P({ app: APP, id: start.json.S_FRONT.ID, event: "CHECK",
     model: { MR_TAB: { "*": { __delta: { 1: { TEXT: "zwei", DONE: true } } } }, MR_NAME: { "*": "Ada" } } }));
-  assert.equal(check.json.MODEL.SUMMARY, "Ada;1:one:,2:zwei:X,3:three:;");
+  assert.equal(check.json.MODEL.SUMMARY, "Ada;1:one:,2:zwei:X,3:three:");
   assert.deepEqual(check.json.MODEL.MR_TAB["*"][1], { DONE: true, ID: 2, TEXT: "zwei" });
   // the next roundtrip restores the app from the draft: the reference
   // points to the data the edit left, and main( ) writes through it
@@ -53,20 +45,6 @@ test("the __delta on the * node changes exactly the cells it names, and the draf
   assert.deepEqual(add.json.MODEL.MR_TAB["*"].map((row) => `${row.ID}:${row.TEXT}:${row.DONE}`),
     ["1:one:false", "2:zwei:true", "3:three:false", "4:new:false"]);
   assert.deepEqual(add.json.MODEL.MR_NAME, { "*": "Ada" });
-});
-
-test("on a windowed table behind a reference the row keys of the __delta are the rows the app loaded", async (t) => {
-  if (!has()) return t.skip(LATER);
-  const start = ok(await P({ app: APP }));
-  const check = ok(await P({ app: APP, id: start.json.S_FRONT.ID, event: "CHECK",
-    model: { MR_WIN: { "*": { __delta: { 0: { DONE: true }, 2: { DONE: true } } } } } }));
-  assert.equal(check.json.MODEL.SUMMARY, "start;1:one:,2:two:,3:three:;4,5", "positions 0 and 2 are the rows with ID 4 and 5");
-  // and the window request of the list binding names the node: the app's
-  // event WIN, the request in get( ).r_event_data
-  const more = ok(await P({ app: APP, id: check.json.S_FRONT.ID, event: "___ZZZ_WIN",
-    args: ["/MR_WIN/*", "WIN", "MORE", "4", "4"] }));
-  assert.deepEqual(more.json.MODEL.MR_WIN["*"].map((r) => r.ID), [4, 1, 5, 2, 6, 3]);
-  assert.deepEqual(more.json.MODEL.MR_WIN["*"].filter((r) => r.DONE).map((r) => r.ID), [4, 5], "the ticks stayed");
 });
 
 test("t.ref( ) refuses what it cannot be, and only a t.ref( ) field is dereferenced", async () => {

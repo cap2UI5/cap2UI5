@@ -21,6 +21,17 @@ starts with 0, a minor release may break the API.
 
 ### Removed
 
+- **Breaking: `client.window_bind_tab( )` is gone**, with the types
+  `WindowRequest`, `BindTabSort` and `BindTabFilter`. abap2UI5 removed the
+  windowed table from its `main` after 1.152.0 (`window_bind_tab( )`,
+  `ty_s_window_request`, `cs_window_reason`, the frontend's `/__WINDOW` and
+  its request event), and the client follows the interface - ahead of the
+  runtime this version pins, 1.151.0, which still declares the method: a
+  call fails as a call to any name the client does not have. Page in the
+  app instead: bind the rows the screen shows with `_bind( )` and read the
+  next page on an ordinary event. `client.cs_window_reason` is still read
+  from the pinned runtime, as every constant is, and goes with the next
+  runtime bump.
 - **The agent endpoint moved to its own package, `@cap2ui5/agent`.** A
   project that uses it adds `npm add @cap2ui5/agent`; the setting
   `cds.requires.cap2ui5.agent`, the endpoint and the table
