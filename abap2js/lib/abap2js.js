@@ -39,8 +39,7 @@
 //
 // - _bind( ) takes a field's NAME: client->_bind( s_order-customer ) is
 //   client._bind("s_order-customer"). A _bind( ) of anything but an
-//   attribute path is refused. window_bind_tab( )
-//   take their table the same way.
+//   attribute path is refused.
 // - nav_app_call( NEW zcl_app( ) ) names the app: nav_app_call("ZCL_APP").
 // - A read of a table or structure field is a copy (lib/app/proxy.js), so a
 //   write to a component of an attribute assigns the whole structure again.
@@ -183,6 +182,16 @@ const BUILTIN = {
 // the reference, as ABAP does
 const SCALAR = new Set(["string", "int", "float", "bool", "xstring", "date", "time", "packed", "char", "numc", "ref"]);
 const NUMERIC = new Set(["int", "float", "packed"]);
+// What z2ui5_if_client still declares in the runtime the plugin pins and the
+// client does not have - refused in the words of a method the interface
+// lacks, which is what the runtimes after it answer on their own. abap2UI5
+// removed the windowed table after 1.152.0 (abap2UI5#3160); the pin is
+// 1.151.0. Delete the entry with the pin bump - nav.test.mjs fails then and
+// says so.
+const NOT_WIRED = {
+  window_bind_tab: "abap2UI5 removed the windowed table after 1.152.0, and the client of cap2UI5 does not have it: " +
+    "bind the rows the screen shows with _bind( ) and read the next page on an ordinary event",
+};
 const TEXT = new Set(["string", "char", "numc"]);
 /** Whether a Source is one literal, '5' or `text` or 42 */
 const isLiteral = (src) => src.getChildren().length === 1 && kind(src.getChildren()[0]) === "Constant";
@@ -1772,12 +1781,9 @@ class MethodGen {
       const intf = this.m.lib.model("z2ui5_if_client");
       const def = intf?.methods.get(name);
       if (intf && !def) this.fail(`z2ui5_if_client has no method ${name}`, call);
+      if (NOT_WIRED[name]) this.fail(`z2ui5_if_client has no method ${name} - ${NOT_WIRED[name]}`, call);
       const ret = def?.returning?.type ?? { k: "unknown" };
       if (/^_bind(_path)?$/.test(name)) return { args: this.args(call, { val: "path", tab: "path" }, def), recv: this.receiver(ret), type: ret };
-      // total = mv_total is the ATTRIBUTE, which the framework reads anew for
-      // every response - so it goes by its name, as val does; any other
-      // expression (lines( lt_all ), a literal) is the value of this render
-      if (name === "window_bind_tab") return { args: this.args(call, { val: "path", total: "attribute" }, def), recv: this.receiver(ret), type: ret };
       if (name === "nav_app_call" || name === "nav_app_leave") return { args: this.args(call, { app: "app", "": "app" }, def), recv: this.receiver(ret), type: ret };
       return { args: this.args(call, {}, def), recv: this.receiver(ret), type: ret };
     }
@@ -1839,7 +1845,6 @@ class MethodGen {
   }
   arg(src, how, expected, copy = false) {
     if (how === "path") return JSON.stringify(this.bindPath(src));
-    if (how === "attribute" && this.isAttribute(src)) return JSON.stringify(this.bindPath(src));
     if (how === "app") {
       const E = A().Expressions;
       const chain = src.findDirectExpression(E.MethodCallChain);
@@ -1855,16 +1860,6 @@ class MethodGen {
     return this.source(src, expected, copy);
   }
   /** _bind( ) takes the field's name: an attribute, or a component of one. */
-  /** whether a source is an attribute of the class, or a component of one -
-   *  what bindPath( ) names */
-  isAttribute(src) {
-    const chain = src.getChildren().length === 1 ? src.findDirectExpression(A().Expressions.FieldChain) : null;
-    if (!chain) return false;
-    const parts = chain.getChildren();
-    const me = lc(text(parts[0])) === "me" && parts[1] && text(parts[1]) === "->";
-    const name = lc(text(parts[me ? 2 : 0]));
-    return !this.locals.has(name) && this.m.attributes.some((a) => lc(a.name) === name);
-  }
   bindPath(src) {
     const E = A().Expressions;
     const chain = src.getChildren().length === 1 ? src.findDirectExpression(E.FieldChain) : null;

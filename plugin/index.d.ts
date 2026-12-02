@@ -51,45 +51,8 @@ export interface ClientConstants {
   };
 }
 
-/** z2ui5_if_client=>ty_s_window_request: what the list binding of a
- *  window_bind_tab( ) table asks, as the app's event finds it in
- *  `client.get( ).r_event_data`. */
-export interface WindowRequest {
-  /** the model path of the table, `/ROWS` */
-  path: string;
-  /** a cs_window_reason value: MORE, SORT or FILTER */
-  reason: string;
-  /** the rows the browser holds - for MORE where to go on; 0 otherwise */
-  skip: number;
-  /** the rows the browser wants now */
-  top: number;
-  t_sort: BindTabSort[];
-  t_filter: BindTabFilter[];
-}
-
 /** z2ui5_if_client's constants, on the interface as an ABAP app reads them. */
 export const z2ui5_if_client: ClientConstants;
-
-/** z2ui5_if_client=>ty_s_bind_tab_sort: one sorter of a window request. The
- *  first sorter that tells two rows apart decides. */
-export interface BindTabSort {
-  /** a column of the table - as the row declares it, or as the model spells it */
-  path: string;
-  descending?: boolean;
-}
-/** z2ui5_if_client=>ty_s_bind_tab_filter: one condition of the filter of a
- *  window request. The conditions of one group are ORed, the groups ANDed. */
-export interface BindTabFilter {
-  group?: number;
-  /** a column of the table - as the row declares it, or as the model spells it */
-  path: string;
-  /** a sap.ui.model.FilterOperator: EQ NE LT LE GT GE BT NB Contains NotContains
-   *  StartsWith NotStartsWith EndsWith NotEndsWith */
-  operator?: string;
-  value1?: string | number | boolean;
-  /** the upper bound of BT / NB */
-  value2?: string | number | boolean;
-}
 
 /** z2ui5_if_client=>ty_s_event_control: how the browser fires an event (_event( )'s s_ctrl). */
 export interface EventControl {
@@ -195,22 +158,6 @@ export interface Client<App = Record<string, unknown>> extends ClientConstants {
   /** the bare path of a field - _bind( val path = abap_true ) */
   _bind_path(val: BindTarget<App>): string;
   _bind_path(params: { val: BindTarget<App> }): string;
-
-  /**
-   * Bind a LARGE result to a list control that the APP loads a window at a
-   * time: `val` names the table field holding the rows loaded so far, in the
-   * order the browser shows them; `total` is how many there are in all - a
-   * number, or the name of a number field, which the framework then reads
-   * anew for every response; `event` is the app's event the list binding's
-   * requests arrive as, the request in `get( ).r_event_data`
-   * (WindowRequest); `window` is the rows the browser asks for at a time
-   * (100 unless set). The framework neither sorts nor filters nor counts.
-   * Answers the binding as `_bind( )` does; for a table component of a
-   * structure it is a placeholder until `main( )` returns.
-   */
-  window_bind_tab(params: {
-    val: BindTarget<App> | string; total: number | BindTarget<App>; event: string; window?: number;
-  }): string;
 
   /**
    * The handler of an event, for a view attribute. `t_arg` come back as

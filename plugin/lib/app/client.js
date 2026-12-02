@@ -5,16 +5,15 @@
 // A PLACEHOLDER stands for what only an async framework call can produce: an
 // event wire (_event, _event_nav_app_leave, the wired form of
 // follow_up_action) and a binding the framework has to register with options
-// (_bind of a component, a cell, omit_initial, json; window_bind_tab of a
-// component). One per distinct call - a follow_up_action( ) and a
-// window_bind_tab( ) one per CALL - resolved after main( ) in the order they
+// (_bind of a component, a cell, omit_initial, json). One per distinct call -
+// a follow_up_action( ) one per CALL - resolved after main( ) in the order they
 // were made, so a placeholder inside another one's arguments is resolved
 // first. XML-inert and JSON-safe: [A-Za-z0-9_] only, so a view builder that
 // escapes attribute values passes it through. The nonce is per roundtrip so a
 // token cannot collide with text the app put there itself; the closing "_"
 // keeps _1_ from matching inside _10_.
 const crypto = require("node:crypto");
-const { isPlainObject, describe, boundPath, abapPath, toPlain } = require("./types");
+const { isPlainObject, describe, boundPath, toPlain } = require("./types");
 const { constants, constant, paramsOf, stringList, EVENT_CONTROL, RETIRED } = require("./interface");
 
 /** What client.get_app( id ) answers - see there. */
@@ -35,7 +34,6 @@ function roundtripState(c, app, asked, isFrameworkField) {
     // every field, the ones no view shows included.
     fields: new Set(Object.keys(shapes).filter((f) => !isFrameworkField(f))),
     bound: new Set(),                      // fields main( ) bound without options
-    windowBinds: [],                       // window_bind_tab( ) of a field, in the order main( ) made them
     placeholders: [],                      // token number -> what it stands for
     queue: [],                             // the commands, in the order main( ) made them
     hrefAsked: false,                      // main( ) called app_state_get_href( )
@@ -89,7 +87,7 @@ const boxIn = (app, field, keys) => keys.reduce((box, k) => (k === "*" ? box.get
 
 /** @returns the client main( ) is handed */
 function createClient(rt) {
-  const { c, app, bound, windowBinds, placeholders, queue, TOK_PREFIX,
+  const { c, bound, placeholders, queue, TOK_PREFIX,
     onInit, onNavigated, prevStack, onNavBack, navTag, got, eventName, startParams, eventArgs, prevApp,
     appStateHref } = rt;
   const tokens = new Map();               // JSON of that -> token, one per distinct call
@@ -104,19 +102,8 @@ function createClient(rt) {
   let plainGet;                            // client->get( ), converted on first use
   let navPending = false;                  // main( ) called nav_app_call( ) or nav_app_leave( )
   let actionCalls = 0;
-  let windowCalls = 0;
 
     const fieldOf = (name, who) => fieldOfIn(rt, name, who);
-  /** window_bind_tab( )'s val: a TABLE field, or a
-   *  table component of a structure field - and the name the framework
-   *  keeps the attribute under, `ROWS`, `ORDER-LINES` */
-  const tableOf = (name, who) => {
-    const target = fieldOf(name, who);
-    if (target.shape.k !== "table") throw new Error(`${who}: val names a TABLE field, and ${name} is not one`);
-    return { ...target, name: abapPath(target.top, target.keys) };
-  };
-  /** the box of a field, or of a component of it by its keys */
-  const boxAt = (field, keys) => boxIn(app, field, keys);
   /** s_ctrl as the app writes it - ty_s_event_control's components by
    *  name - checked against the interface's own type */
   const eventControl = (s_ctrl, who) => {
@@ -223,52 +210,6 @@ function createClient(rt) {
     _bind_path(...args) {
       const { val } = paramsOf("_bind_path", args);
       return bind("_bind_path", { val, path: true });
-    },
-
-    /** Bind a LARGE result to a list control that the APP loads a window
-     *  at a time, as z2ui5_if_client=>window_bind_tab does: `val` names
-     *  the table field holding the rows loaded so far, in the order the
-     *  browser shows them; `total` says how many there are in all - a
-     *  number, or the NAME of a number field, which the framework then
-     *  reads anew for every response, so an event that loads, sorts or
-     *  filters only sets the field and renders no view (ABAP passes the
-     *  attribute, `total = mv_total`; here a field goes by its name, as
-     *  for _bind( ));
-     *  `event` is the app's event the browser's requests arrive as, the
-     *  request in get( ).r_event_data - { path, reason, skip, top,
-     *  t_sort, t_filter }, reason one of cs_window_reason; `window` is
-     *  the rows the browser asks for at a time (100 unless set). The
-     *  framework neither sorts nor filters nor counts - loading the rows
-     *  is the app's. Answers the binding as _bind( ) does, `{/ROWS}`. A
-     *  table component of a structure is registered after main( ), so
-     *  its binding is a placeholder - embed it as it is. */
-    window_bind_tab(...args) {
-      const who = "client.window_bind_tab( )";
-      const p = paramsOf("window_bind_tab", args);
-      const target = tableOf(p.val, who);
-      let total = p.total;
-      if (typeof total === "string") {
-        const field = fieldOf(total, who);
-        if (field.shape.k === "table" || field.shape.k === "struct" || typeof boxAt(field.top, field.keys)?.get?.() !== "number") {
-          throw new Error(`${who}: total names a NUMBER field, and ${p.total} is not one`);
-        }
-        total = { field: field.top, components: field.keys };
-      } else if (!Number.isInteger(total) || total < 0) {
-        throw new Error(`${who}: total is the number of rows there are in all, or the name of the field ` +
-          `that holds it - got ${describe(p.total)}`);
-      }
-      if (typeof p.event !== "string" || !p.event) {
-        throw new Error(`${who}: event is the name of the app's event the browser's requests arrive as - got ${describe(p.event)}`);
-      }
-      if (p.window !== undefined && !(Number.isInteger(p.window) && p.window >= 1)) {
-        throw new Error(`${who}: window is the number of rows the browser asks for at a time, at least 1 - got ${describe(p.window)}`);
-      }
-      const spec = { kind: "window", call: windowCalls++, field: target.top, components: target.keys,
-        total, event: p.event, window: p.window };
-      if (target.keys.length) return placeholder(spec);
-      // a field: answered now, registered after main( ) - as _bind( ) is
-      windowBinds.push(spec);
-      return boundPath(target.top);
     },
 
     // -- handlers

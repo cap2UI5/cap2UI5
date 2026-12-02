@@ -17,3 +17,12 @@ version starts with 0, a minor release may break the API.
 - Classes are translated against the `downport/` sources of the
   `@abap2ui5/node-runtime` that `@cap2ui5/cds-plugin` pins - the framework
   the project serves - found through the plugin, a peer dependency.
+
+### Removed
+
+- **`window_bind_tab( )` is no longer translated.** abap2UI5 removed the
+  windowed table after 1.152.0 and the client of `@cap2ui5/cds-plugin` does
+  not have the method any more, so a class that calls it is refused -
+  `z2ui5_if_client has no method window_bind_tab` - as a call to any method
+  the interface lacks is, on the pinned runtime 1.151.0 too, which still
+  declares it.

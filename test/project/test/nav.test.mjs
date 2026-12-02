@@ -106,6 +106,10 @@ test("a name the client no longer answers to throws an error that names the repl
     // z2ui5_if_client's own no-op, which left the interface with abap2UI5
     // 1.151.0 - and so left the client: a call fails as it fails to compile in ABAP
     view_model_update: /view_model_update is not a function/,
+    // the windowed table, which upstream removed after 1.152.0 (abap2UI5#3160):
+    // gone from the client on every runtime, the pinned one that still
+    // declares it included - see NOT_WIRED below
+    window_bind_tab: /window_bind_tab is not a function/,
     // refused: what it needs, the CAP host does not give
     set_session_stateful: /client\.set_session_stateful\( \) is not supported by cap2UI5/,
   };
@@ -123,7 +127,29 @@ test("the client is z2ui5_if_client by name: every method and constant of it, an
 
   // the runtime is booted in this process: the interface itself says what to expect
   const IF = abap.Classes["Z2UI5_IF_CLIENT"];
-  assert.deepEqual(names("function"), Object.keys(IF.METHODS).map((m) => m.toLowerCase()).sort(),
+  const declared = Object.keys(IF.METHODS).map((m) => m.toLowerCase());
+
+  // THE ONE EXCEPTION, in the direction "a method of the interface the client
+  // lacks": window_bind_tab( ). abap2UI5 removed the windowed table from its
+  // main after 1.152.0 (abap2UI5#3160), and the client stopped offering it
+  // then - while the runtime the plugin pins, 1.151.0, still declares it.
+  // The suite runs on that runtime and on one built from upstream's main
+  // (ci.yml), so the name is taken out of what the interface declares where
+  // it is declared, and nothing is taken out where it is not.
+  //
+  // It is void once the pin is a release after 1.152.0: no runtime the plugin
+  // serves declares the method then. The assertion below fails with the pin
+  // bump and names what to delete - an exception nobody has to remember.
+  const NOT_WIRED = { window_bind_tab: "1.152.0" };     // the method -> the last release that declares it
+  const pin = createRequire(import.meta.url)("@cap2ui5/cds-plugin/package.json").dependencies["@abap2ui5/node-runtime"];
+  assert.match(pin, /^\d+\.\d+\.\d+$/, "the plugin pins ONE runtime version - the exception below is decided by it");
+  const after = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+  const stale = Object.entries(NOT_WIRED).filter(([, last]) => after(pin, last)).map(([m]) => m);
+  assert.deepEqual(stale, [],
+    `the plugin pins @abap2ui5/node-runtime ${pin}, which no longer declares ${stale.join(", ")}: delete the entry from ` +
+    `NOT_WIRED here and the same one in abap2js/lib/abap2js.js - the interface says it by itself now`);
+
+  assert.deepEqual(names("function"), declared.filter((m) => !Object.hasOwn(NOT_WIRED, m)).sort(),
     "a method of z2ui5_if_client the client lacks, or one the interface does not have");
   const constants = Object.keys(IF).filter((k) => k.startsWith("z2ui5_if_client$")).map((k) => k.slice(16));
   assert.deepEqual(names("object"), [...constants, "raw"].sort(),

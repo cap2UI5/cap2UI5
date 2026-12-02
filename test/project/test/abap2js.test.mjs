@@ -355,8 +355,8 @@ test("what it does not know, it refuses - with file, row and column", () => {
   }
 });
 
-test("window_bind_tab( ) takes the table by its NAME, as _bind( ) does - and the total by name where it is an attribute", () => {
-  const src = `CLASS zcl_js_windowed DEFINITION PUBLIC.
+test("a client method the interface lacks is refused - and window_bind_tab( ), which the client does not have", () => {
+  const cls = (call) => `CLASS zcl_js_windowed DEFINITION PUBLIC.
   PUBLIC SECTION.
     INTERFACES z2ui5_if_app.
     TYPES: BEGIN OF ty_s_row, title TYPE string, price TYPE i, END OF ty_s_row.
@@ -367,20 +367,24 @@ test("window_bind_tab( ) takes the table by its NAME, as _bind( ) does - and the
 ENDCLASS.
 CLASS zcl_js_windowed IMPLEMENTATION.
   METHOD z2ui5_if_app~main.
-    DATA(items) = client->window_bind_tab( val = t_tab total = mv_total event = \`ROWS\` window = 50 ).
-    DATA(fixed) = client->window_bind_tab( val = t_tab total = lines( t_tab ) event = \`ROWS\` ).
+    ${call}
   ENDMETHOD.
 ENDCLASS.
 `;
-  const code = abap2js(src, { file: "zcl_js_windowed.clas.abap" }).code;
-  // the attribute goes by its name: the framework reads it anew for every response
-  assert.match(code, /const items = client\.window_bind_tab\(\{ val: "t_tab", total: "mv_total", event: "ROWS", window: 50 \}\);/);
-  // any other expression is the value of this render
-  assert.match(code, /const fixed = client\.window_bind_tab\(\{ val: "t_tab", total: this\.t_tab\.length, event: "ROWS" \}\);/);
-  // window_get_row( ) left the interface with abap2UI5 1.151.0: refused, as any method it does not have
-  assert.throws(() => abap2js(src.replace("DATA(fixed) = client->window_bind_tab( val = t_tab total = lines( t_tab ) event = \`ROWS\` ).",
-    "mv_total = client->window_get_row( val = t_tab row = 3 )."), { file: "zcl_js_windowed.clas.abap" }),
-    /z2ui5_if_client has no method window_get_row/);
+  const refused = (call) => {
+    try { abap2js(cls(call), { file: "zcl_js_windowed.clas.abap" }); } catch (e) { return e; }
+    return assert.fail(`${call}: translated`);
+  };
+  // window_get_row( ) left the interface with abap2UI5 1.151.0
+  assert.match(refused("mv_total = client->window_get_row( val = t_tab row = 3 ).").message,
+    /^zcl_js_windowed\.clas\.abap:12:\d+ - z2ui5_if_client has no method window_get_row$/);
+  // window_bind_tab( ) left it after 1.152.0 (abap2UI5#3160), and the client
+  // with it. The runtime the plugin pins, 1.151.0, still declares it - there
+  // the translator refuses it itself, in the same words; on a runtime without
+  // it the interface does. So the START of the message holds on both.
+  const e = refused("DATA(items) = client->window_bind_tab( val = t_tab total = mv_total event = \`ROWS\` window = 50 ).");
+  assert.ok(e instanceof Abap2jsError, String(e));
+  assert.match(e.message, /^zcl_js_windowed\.clas\.abap:12:\d+ - z2ui5_if_client has no method window_bind_tab\b/);
 });
 
 test("itab[ n ] is the row at an index, counted from 1 - a row by key is refused", () => {

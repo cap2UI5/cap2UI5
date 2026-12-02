@@ -269,19 +269,6 @@ test("the interface methods and parameters the plugin uses exist, by name", () =
   for (const f of EVENT_CONTROL) assert.ok(f in ctrl, `z2ui5_if_client=>ty_s_event_control-${f}`);
 });
 
-test("the windowed table: window_bind_tab( )'s parameters, and what the request it names an event for carries", () => {
-  // lib/app/client.js wires window_bind_tab( ) by these names - val and total
-  // by reference, event and window by value - and hands the app the
-  // request as get( ).r_event_data, converted as it is. window.test.mjs
-  // holds what they do; this holds the names.
-  const M = abap.Classes["Z2UI5_IF_CLIENT"].METHODS;
-  for (const p of ["VAL", "TOTAL", "EVENT", "WINDOW", "RESULT"]) {
-    assert.ok(M.WINDOW_BIND_TAB?.parameters?.[p], `z2ui5_if_client=>WINDOW_BIND_TAB( ${p} )`);
-  }
-  assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_CLIENT"].prototype.z2ui5_if_client$window_bind_tab, "function");
-  assert.deepEqual(Object.keys(abap.Classes["Z2UI5_IF_CLIENT"]["z2ui5_if_client$cs_window_reason"].get()).sort(), ["filter", "more", "sort"]);
-});
-
 test("the constant structures the client hands over are readable, by name", () => {
   const IF = abap.Classes["Z2UI5_IF_CLIENT"];
   for (const [group, names] of Object.entries(CONSTANTS)) {

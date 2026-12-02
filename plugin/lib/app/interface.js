@@ -111,7 +111,7 @@ function paramsOf(method, args, named = isPlainObject) {
   if (first !== undefined && !named(first)) out[names[0]] = first;
   else if (first !== undefined) {
     const keys = Object.keys(first);
-    if (keys.length && !keys.some((k) => names.includes(k)) && /^(_bind|window_)/.test(method)) {
+    if (keys.length && !keys.some((k) => names.includes(k)) && /^_bind/.test(method)) {
       // not parameters at all: the value of a field, where its name belongs
       throw new Error(`${who}: an object is the parameters by name - { ${names.join(", ")} } - and this ` +
         `one has none of them. In JavaScript the client binds a field by its NAME, ` +
