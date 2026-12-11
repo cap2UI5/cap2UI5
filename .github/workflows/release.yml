@@ -1,9 +1,15 @@
 # Publishes the packages - plugin/ as `@cap2ui5/cds-plugin`, abap2js/ as
-# `@cap2ui5/abap2js`, agent/ as `@cap2ui5/agent` - when a tag v<version> is
-# pushed. They are versioned in
-# lockstep: every package.json says the tag's version - bump them together in
-# the pull request that prepares the release; the job refuses a tag that one
-# of them disagrees with.
+# `@cap2ui5/abap2js`, agent/ as `@cap2ui5/agent`. Each has its own version:
+#
+#   cds-plugin@<version>, abap2js@<version>, agent@<version>
+#       publishes that one package; its package.json says that version.
+#   v<version>
+#       publishes every package whose package.json says that version - a
+#       release of all three when they were bumped together.
+#
+# abap2js and agent name the plugin as a peer, a caret range; the job
+# refuses to publish one whose range no published plugin - nor the one this
+# tag publishes - meets.
 #
 # Trusted publishing (OIDC) is how it publishes: no NPM_TOKEN to leak or
 # rotate, and npm records a provenance attestation tying the tarball to this
@@ -39,6 +45,9 @@ on:
   push:
     tags:
       - "v*.*.*"
+      - "cds-plugin@*.*.*"
+      - "abap2js@*.*.*"
+      - "agent@*.*.*"
   # Everything except the publish: the same gates against the same published
   # runtime, the tarball listed, no registry write.
   workflow_dispatch:
@@ -67,16 +76,48 @@ jobs:
 
       # The tag is the version claim; the package.json files are what gets
       # published. A mismatch caught here costs a minute, caught afterwards a
-      # burned version number.
-      - name: The tag and every package.json agree
+      # burned version number. PACKAGES: the directories this run publishes,
+      # the plugin first - the other two name it as a peer.
+      - name: Which packages the tag publishes
+        run: |
+          short() { case "$1" in plugin) echo cds-plugin ;; *) echo "$1" ;; esac; }
+          version() { node -p "require('./$1/package.json').version"; }
+          PACKAGES=""
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            PACKAGES="plugin abap2js agent"
+          else
+            for dir in plugin abap2js agent; do
+              case "$GITHUB_REF_NAME" in
+                "v$(version "$dir")" | "$(short "$dir")@$(version "$dir")") PACKAGES="$PACKAGES $dir" ;;
+              esac
+            done
+          fi
+          if [ -z "$PACKAGES" ]; then
+            echo "::error::tag $GITHUB_REF_NAME names no package at its version - plugin $(version plugin), abap2js $(version abap2js), agent $(version agent)"
+            exit 1
+          fi
+          echo "PACKAGES=$PACKAGES" >> "$GITHUB_ENV"
+          echo "publishes:$PACKAGES"
+
+      # abap2js and agent run against the plugin in this checkout; what a
+      # consumer gets is a PUBLISHED plugin their peer range allows - or the
+      # one this run publishes first.
+      - name: The peer range of each meets a plugin that is or will be published
         if: github.ref_type == 'tag'
         run: |
-          for dir in plugin abap2js agent; do
-            PKG="v$(node -p "require('./$dir/package.json').version")"
-            if [ "$PKG" != "$GITHUB_REF_NAME" ]; then
-              echo "::error::tag $GITHUB_REF_NAME does not match $dir/package.json ($PKG)"
-              exit 1
-            fi
+          PLUGIN="$(node -p "require('./plugin/package.json').version")"
+          for dir in $PACKAGES; do
+            [ "$dir" = plugin ] && continue
+            RANGE="$(node -p "require('./$dir/package.json').peerDependencies['@cap2ui5/cds-plugin']")"
+            if [ -n "$(npm view "@cap2ui5/cds-plugin@$RANGE" version 2>/dev/null)" ]; then continue; fi
+            case " $PACKAGES " in
+              *" plugin "*) node -e "
+                const [a, b] = [process.argv[1].slice(1), process.argv[2]].map((v) => v.split('.').map(Number));
+                const same = a[0] === b[0] && (a[0] !== 0 || a[1] === b[1]);
+                process.exit(same && ((b[1] - a[1]) || (b[2] - a[2])) >= 0 ? 0 : 1)" "$RANGE" "$PLUGIN" && continue ;;
+            esac
+            echo "::error::$dir needs @cap2ui5/cds-plugin $RANGE, which is not published - release the plugin first, or with the same tag"
+            exit 1
           done
 
       # The runtime a consumer will get: the PUBLISHED @abap2ui5/node-runtime, at the
@@ -99,7 +140,7 @@ jobs:
 
       # what the tarball will contain, in the log, before it is immutable
       - name: What is in the tarballs
-        run: npm pack --dry-run --workspace plugin --workspace abap2js --workspace agent
+        run: npm pack --dry-run $(for dir in $PACKAGES; do printf -- '--workspace %s ' "$dir"; done)
 
       - name: Publish
         if: github.ref_type == 'tag'
@@ -113,8 +154,7 @@ jobs:
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' >> ~/.npmrc
           fi
           failed=0
-          # the plugin first: the other two name it as a peer
-          for dir in plugin abap2js agent; do
+          for dir in $PACKAGES; do
             NAME="$(node -p "require('./$dir/package.json').name")"
             VERSION="$(node -p "require('./$dir/package.json').version")"
             if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then

@@ -146,11 +146,17 @@ unscoped npm name `cap2ui5` is a deprecated placeholder; write the command as
 `npx --no-install cap2ui5 abap2js`, never a bare `npx cap2ui5`.
 
 Every change a user would notice gets a line under `Unreleased` in that
-package's `CHANGELOG.md`, in the same pull request. **The packages are
-versioned in lockstep** (`packages.test.mjs`): the release PR bumps all three
-`package.json` files and moves the lines under the new version.
+package's `CHANGELOG.md`, in the same pull request. **Each package has its
+own version.** `@cap2ui5/abap2js` and `@cap2ui5/agent` name the plugin as a
+peer, a caret range `^x.y.z` that the workspace's plugin meets
+(`packages.test.mjs`) - while the plugin is 0.x, a minor release of it is a
+release of these two with the range that names it. A release PR bumps the packages it releases and moves their
+lines under the new version.
 
-A tag `v<version>` publishes all three (`.github/workflows/release.yml`) by
+A tag `<name>@<version>` - `cds-plugin@`, `abap2js@`, `agent@` - publishes
+that package, a tag `v<version>` every package at that version
+(`.github/workflows/release.yml`); a package whose peer range no published
+plugin meets, nor one the same tag publishes, is refused. Publishing is by
 trusted publishing - OIDC with provenance, no token - after lint, the suite
 and `consumer-test` ran against the PUBLISHED runtime the plugin pins. npm
 lets a package be pointed at a workflow only once it exists, so a package's

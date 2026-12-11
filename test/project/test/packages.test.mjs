@@ -48,10 +48,18 @@ test("abap2js translates against the runtime the plugin serves", () => {
   assert.ok(library().model("z2ui5_if_client"), "z2ui5_if_client is read from there");
 });
 
-test("the packages are versioned in lockstep - release.yml publishes them under one tag", () => {
+test("abap2js and agent are versioned on their own, and accept the plugin they are tested with", () => {
+  // Each package has its version (release.yml: a tag <name>@<version>); what
+  // ties them together is the peer range - a caret range, as for any package
+  // built on the plugin (plugin/README.md): while it is 0.x a minor release
+  // may break its API. The plugin in this workspace must meet it, so the
+  // suite runs what the range promises.
   const plugin = require("@cap2ui5/cds-plugin/package.json").version;
-  assert.equal(require("@cap2ui5/abap2js/package.json").version, plugin);
-  assert.equal(require("@cap2ui5/agent/package.json").version, plugin);
+  for (const name of ["@cap2ui5/abap2js", "@cap2ui5/agent"]) {
+    const range = require(`${name}/package.json`).peerDependencies["@cap2ui5/cds-plugin"];
+    assert.ok(/^\^\d+\.\d+\.\d+$/.test(range), `${name}: the peer range of @cap2ui5/cds-plugin is a caret range, ^x.y.z - not ${range}`);
+    assert.ok(caret(range, plugin), `${name} needs @cap2ui5/cds-plugin ${range}, and the workspace's is ${plugin}`);
+  }
 });
 
 test("the plugin serves the workspace's runtime/, not a copy npm nested under it", () => {
@@ -68,3 +76,10 @@ test("the plugin serves the workspace's runtime/, not a copy npm nested under it
   assert.equal(fs.realpathSync(served), fs.realpathSync(workspace),
     `the plugin resolves ${require(served).version} at ${served}, not runtime/'s ${require(workspace).version}`);
 });
+
+/** whether `version` meets `^x.y.z`: the same major - for 0.x the same minor - and not lower */
+function caret(range, version) {
+  const [a, b] = [range.slice(1), version].map((v) => v.split(".").map(Number));
+  if (a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1])) return false;
+  return ((b[1] - a[1]) || (b[2] - a[2])) >= 0;
+}
