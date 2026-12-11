@@ -76,6 +76,7 @@ const { t, isBoxed, shapeOf, initialOf, wrap, fieldNameError, abapName, isFramew
 const { z2ui5_if_client } = require("./app/interface");
 const { MAIN_TIMEOUT, limits, configure, within: timed } = require("./app/timeout");
 const { outside } = require("./turn");
+const { registerClass, attribute } = require("./abi");
 const { before } = require("./app/before");
 const { roundtripState, createClient } = require("./app/client");
 const { instanceProxy } = require("./app/proxy");
@@ -125,10 +126,10 @@ const DEFINED = Symbol.for("cap2ui5.defineApp");
 
 function defineApp(name, cls, opts = {}) {
   const INTERNAL = String(name).toUpperCase();
-  // abap.Classes is the runtime's class registry, framework and all: an app
-  // named Z2UI5_CL_UTIL replaced the framework's utility class and broke
-  // every roundtrip of every app. A name defineApp( ) registered before may
-  // be registered again - that is how an app is replaced.
+  // abap.Classes is the runtime's class registry, framework and all, so an
+  // app never takes a name it has - that would replace a framework class
+  // for every roundtrip. A name defineApp( ) registered before may be
+  // registered again - that is how an app is replaced.
   const existing = globalThis.abap?.Classes?.[INTERNAL];
   if (existing && !existing[DEFINED]) {
     throw new Error(`defineApp(${INTERNAL}): the abap2UI5 runtime has a class of that name already - part of the ` +
@@ -156,13 +157,24 @@ function defineApp(name, cls, opts = {}) {
         this[f] = shape.make();                 // initial - the initializer is constructor_( )'s
         shapes[f] = shape;
         if (initialOf(v) !== undefined) initial[f] = initialOf(v);
-        attrs[abapName(f)] = { type: shape.make, visibility: "U", is_constant: " ", is_class: " " };
+        attrs[abapName(f)] = attribute(shape.make);
       }
       for (const f of ["z2ui5_if_app$id_draft", "z2ui5_if_app$id_app"]) {
         if (!isBoxed(this[f])) this[f] = t.string();
-        attrs[abapName(f)] = { type: t.string, visibility: "U", is_constant: " ", is_class: " " };
+        attrs[abapName(f)] = attribute(t.string);
       }
-      App.ATTRIBUTES = attrs;
+      if (registered) {
+        // an ABAP class has the same attributes on every instance, and the
+        // framework serializes an instance by the class's ATTRIBUTES
+        const own = Object.keys(attrs).sort().join();
+        if (own !== Object.keys(App.ATTRIBUTES).sort().join()) {
+          throw new Error(`defineApp(${INTERNAL}): this instance has the fields ${Object.keys(attrs).join(", ")} ` +
+            `and the first one had ${Object.keys(App.ATTRIBUTES).join(", ")} - every instance of an app has the ` +
+            `same fields, declared in the class, as an ABAP class has the same attributes`);
+        }
+      } else {
+        firstAttributes = attrs;
+      }
       Object.defineProperty(this, "__shapes", { value: shapes, enumerable: false });
       Object.defineProperty(this, "__initial", { value: initial, enumerable: false });
       if (undecidable.length) {
@@ -217,15 +229,20 @@ function defineApp(name, cls, opts = {}) {
     }
   }
 
-  App.INTERNAL_TYPE = "CLAS";
-  App.INTERNAL_NAME = INTERNAL;
   App[DEFINED] = true;
   if (opts.agent !== undefined) App[AGENT] = opts.agent;
-  App.IMPLEMENTED_INTERFACES = opts.interfaces ?? ["Z2UI5_IF_APP", "IF_SERIALIZABLE_OBJECT"];
-  App.METHODS = {};
-  App.ATTRIBUTES = {};
-  new App();                                     // fills ATTRIBUTES before first use
-  abap.Classes[INTERNAL] = App;
+  // the attributes are the class's, read off one instance - then the class
+  // is the runtime's (lib/abi.js)
+  let registered = false;
+  let firstAttributes = null;
+  new App();
+  registerClass(App, {
+    name: INTERNAL,
+    interfaces: opts.interfaces ?? ["Z2UI5_IF_APP", "IF_SERIALIZABLE_OBJECT"],
+    attributes: firstAttributes,
+    replace: true,                               // a framework class was refused above; an app of ours is replaced
+  });
+  registered = true;
   if (!defined.includes(INTERNAL)) defined.push(INTERNAL);
   return App;
 }

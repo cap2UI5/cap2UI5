@@ -190,10 +190,9 @@ cds.on("bootstrap", (app) => {
     ...cds.middlewares.before.filter(Boolean),
     guard,
     ...(conf.compression ? [compress] : []),
-    // type: every request that has a body, whatever its Content-Type says -
-    // and so one without the header, which "*/*" does not match: that body
-    // was dropped unread, and the framework answered the empty roundtrip
-    // with its start page. An ICF handler reads the body it is given.
+    // type: every request that has a body, whatever its Content-Type says,
+    // the header missing included ("*/*" does not match that) - an ICF
+    // handler reads the body it is given.
     express.raw({ type: () => true, limit: conf.limit }),
     roundtrip,
     normalize,

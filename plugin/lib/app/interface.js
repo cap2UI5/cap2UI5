@@ -2,6 +2,7 @@
 // signature of every method - read from the transpiled interface, never listed
 // here - so that a call is checked against the runtime the project runs on.
 const { isPlainObject, toPlain } = require("./types");
+const { parameters, parameterBox } = require("../abi");
 
 /** z2ui5_if_client's constant structures - cs_event, cs_view, cs_nav_mode,
  *  cs_device, and cs_transition where the runtime has it (the releases after
@@ -61,10 +62,11 @@ function constant(group, value, who) {
 // ------------------------------------------------- the calls, as ABAP writes them
 /** z2ui5_if_client's parameters, method by method - READ FROM THE RUNTIME's
  *  own interface, not listed here: the transpiled z2ui5_if_client carries
- *  every method's parameters (METHODS[..].parameters: the name, parm_kind,
- *  is_optional), the importing ones in the order that puts the PREFERRED one
- *  first - the one a call with a single positional argument means - and
- *  is_optional " " on those that are neither OPTIONAL nor have a DEFAULT.
+ *  every method's parameters (lib/abi.js parameters( ): the name, the kind,
+ *  whether it is optional), the importing ones in the order that puts the
+ *  PREFERRED one first - the one a call with a single positional argument
+ *  means - and not optional those that are neither OPTIONAL nor have a
+ *  DEFAULT.
  *  ABAP refuses a call without one of those at compile time; here the call
  *  is refused when it is made, rather than send "undefined" to the browser.
  *
@@ -78,15 +80,15 @@ const runtimeVersion = () => {
 const signatures = new Map();
 const signature = (method) => {
   if (signatures.has(method)) return signatures.get(method);
-  const declared = globalThis.abap?.Classes?.["Z2UI5_IF_CLIENT"]?.METHODS?.[method.toUpperCase()];
+  const declared = parameters("Z2UI5_IF_CLIENT", method);
   if (!declared) {
     throw new Error(`client.${method}( ): z2ui5_if_client has no such method in the abap2UI5 runtime this ` +
       `project runs on (@abap2ui5/node-runtime ${runtimeVersion()})`);
   }
-  const importing = Object.entries(declared.parameters ?? {}).filter(([, p]) => p.parm_kind === "I");
+  const importing = declared.filter((p) => p.kind === "importing");
   const sig = {
-    names: importing.map(([n]) => n.toLowerCase()),
-    required: importing.filter(([, p]) => p.is_optional !== "X").map(([n]) => n.toLowerCase()),
+    names: importing.map((p) => p.name.toLowerCase()),
+    required: importing.filter((p) => !p.optional).map((p) => p.name.toLowerCase()),
   };
   signatures.set(method, sig);
   return sig;
@@ -143,7 +145,7 @@ function stringList(list, who) {
  *  builds it, so a component upstream adds is one the client accepts */
 let S_CTRL;
 const EVENT_CONTROL = () =>
-  (S_CTRL ??= Object.keys(abap.Classes["Z2UI5_IF_CLIENT"].METHODS._EVENT.parameters.S_CTRL.type().get()));
+  (S_CTRL ??= Object.keys(parameterBox("Z2UI5_IF_CLIENT", "_EVENT", "S_CTRL").get()));
 
 /** cap2ui5 0.1.0's names, and what replaces each. They throw, saying so:
  *  silently gone, `if (client.isDisplay)` would just be false on every

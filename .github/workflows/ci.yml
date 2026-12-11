@@ -42,13 +42,8 @@ jobs:
 
       # ---- upstream's runtime ---------------------------------------------
       # A SEPARATE checkout: `npm run auto_downport` rewrites src/ in place.
-      #
-      # `main` since abap2UI5#2772 merged (2026-09-20, e75cfd7). It used to be
-      # the personal branch carrying the four seams, and that was a debt this
-      # comment tracked - a debt that came due the moment the PR merged and
-      # GitHub deleted the branch, because the checkout below would then have
-      # resolved to nothing, or worse, to whatever was later pushed under that
-      # name.
+      # A branch name, never a personal branch: once it is deleted the
+      # checkout resolves to nothing, or to whatever is pushed under the name.
       - if: inputs.runtime_version == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -189,9 +184,8 @@ jobs:
   # version), so a framework fix shows here as soon as it merges.
   # The draft store on PostgreSQL. SQLite forgives what PostgreSQL does not:
   # a failed statement aborts the transaction it ran in, raw SQL meets
-  # another dialect, and column names come back lower case. The store's
-  # INSERT-then-UPDATE on a key collision passed on SQLite for its whole life
-  # and failed here on the first run. `npm run test:postgres` is the suite
+  # another dialect, and column names come back lower case.
+  # `npm run test:postgres` is the suite
   # less the three files that start projects without a PostgreSQL driver or
   # wait for SQLite's own error text (test/project/package.json).
   postgres:

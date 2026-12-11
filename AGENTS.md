@@ -60,9 +60,16 @@ Count lines again before quoting a number.
   (`srv/host.d.ts`); what every host needs and is missing there is a change
   upstream. What stays here is what only CAP has: the user, the tenant, the
   database, the model.
-- **Every `abap.*` or `z2ui5_*$*` touchpoint in `plugin/lib/`, `agent/lib/` or
-  `abap2js/lib/` goes into `abi-gate.test.mjs`.** The transpiler's emission
-  format is not a published contract; that test is where a bump must fail.
+- **The transpiler's class format goes through `plugin/lib/abi.js`** -
+  registering a class (an app, the draft store, the exit), an attribute, a
+  method's signature or a parameter's box, a typed reference. It takes the
+  runtime's own (`srv/interop.mjs`, held there against what the transpiler
+  emits) and has the same functions for a runtime without them; no
+  `INTERNAL_NAME`, `ATTRIBUTES` or `METHODS[..].parameters` anywhere else.
+- **Every other `abap.*` or `z2ui5_*$*` touchpoint in `plugin/lib/`,
+  `agent/lib/` or `abap2js/lib/` goes into `abi-gate.test.mjs`.** The
+  transpiler's emission format is not a published contract; that test is
+  where a bump must fail.
 - **Everything assumed about `@sap/cds` beyond its documentation goes into
   `cap-abi.test.mjs`** - above all the shape of `cds.middlewares.before`,
   across all six auth kinds.

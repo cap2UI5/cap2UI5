@@ -5,6 +5,7 @@ const { boundPath, boxOf, S, B, stringTable } = require("./types");
 const { stringList } = require("./interface");
 const { boxIn, DRAFT_APP, TOK_LEFT, presetFields, atCallSite } = require("./client");
 const { renderOf } = require("../view-builder");
+const { parameterBox, objectRef } = require("../abi");
 
 async function flush(rt) {
   const { c, app, plain, bound, placeholders, sites, queue, TOK_PREFIX, TOK_RE } = rt;
@@ -54,7 +55,7 @@ async function flush(rt) {
   /** z2ui5_if_client=>ty_s_event_control, built from the interface's own
    *  parameter type so its components are upstream's */
   const eventControlBox = (ctrl) => {
-    const s = abap.Classes["Z2UI5_IF_CLIENT"].METHODS._EVENT.parameters.S_CTRL.type();
+    const s = parameterBox("Z2UI5_IF_CLIENT", "_EVENT", "S_CTRL");
     for (const [k, v] of Object.entries(ctrl)) {
       const comp = s.get()[k];
       comp.set(comp instanceof abap.types.Character && comp.getLength() === 1 ? (v ? "X" : " ") : subst(v));
@@ -140,9 +141,7 @@ async function flush(rt) {
       instance = await new Cls().constructor_();
     }
     if (fields !== undefined) presetFields(instance, fields, "client.nav_app_call( )");
-    const ref = new abap.types.ABAPObject({ qualifiedName: "Z2UI5_IF_APP" });
-    ref.set(instance);
-    return ref;
+    return objectRef(instance, "Z2UI5_IF_APP");
   };
   /** A message box's text: a string, or data the framework lays out */
   const boxText = (text) => {

@@ -11,12 +11,12 @@
 // Upstream finds the exit by asking the class repository which classes
 // implement Z2UI5_IF_UI5_EXIT - SEO_INTERFACE_IMPLEM_GET_ALL on standard ABAP,
 // XCO on cloud. open-abap has neither, so under the transpiled runtime that
-// lookup raises and is swallowed by the CATCH cx_root around it. Measured:
+// lookup raises and is swallowed by the CATCH cx_root around it:
 // get_user_exit_class( ) answers the empty string with an exit class sitting
-// in abap.Classes, and get_instance( ) hands back the shipped default. Every
-// value the exit governs - the Content-Security-Policy, the seven security
-// headers, the UI5 bootstrap URL, the draft expiry, the CSRF gate - was
-// therefore not configurable from a CAP project at all.
+// in abap.Classes, and get_instance( ) hands back the shipped default - so
+// nothing the exit governs (the Content-Security-Policy, the security
+// headers, the UI5 bootstrap URL, the draft expiry, the CSRF gate) could be
+// configured from a CAP project by discovery.
 //
 // So the host binds it instead of being discovered, through the seam the
 // framework has for exactly that: z2ui5_cl_ui5_user_exit=>set_instance( ),
@@ -28,6 +28,7 @@
 const cds = require("@sap/cds");
 const { isDeepStrictEqual } = require("node:util");
 const { outside } = require("./turn");
+const { registerClass, objectRef } = require("./abi");
 
 const IF_NAME = "Z2UI5_IF_UI5_EXIT";
 const LOG = cds.log("cap2ui5");
@@ -126,9 +127,9 @@ async function run(hook, INPUT, name) {
   if (typeof hook !== "function") return;
   const cfg = INPUT.cs_config;
   const before = unwrap(cfg);
-  // A deep copy: the hook is told to change cfg in place, and with a shallow
-  // one cfg.t_security_header.push( … ) changed the array `before` holds
-  // too - so the comparison saw no change and the header was dropped.
+  // A deep copy: the hook changes cfg in place, and a push( ) into one of
+  // its tables must not reach the arrays `before` holds, or the comparison
+  // below sees no change.
   const after = structuredClone(before);
   const ctx = context(INPUT.is_context);
   try {
@@ -149,19 +150,13 @@ async function installExit() {
   const exit = REGISTRY.pending;
 
   class ZCL_CAP2UI5_EXIT {
-    static INTERNAL_TYPE = "CLAS";
-    static INTERNAL_NAME = "ZCL_CAP2UI5_EXIT";
-    static ATTRIBUTES = {};
-    static METHODS = {};
-    static IMPLEMENTED_INTERFACES = [IF_NAME];
     async constructor_() { return this; }
     async z2ui5_if_ui5_exit$set_config_http_get(INPUT) { await run(exit.onPage, INPUT, "onPage"); }
     async z2ui5_if_ui5_exit$set_config_http_post(INPUT) { await run(exit.onRoundtrip, INPUT, "onRoundtrip"); }
   }
 
-  abap.Classes["ZCL_CAP2UI5_EXIT"] = ZCL_CAP2UI5_EXIT;
-  const ref = new abap.types.ABAPObject({ qualifiedName: IF_NAME });
-  ref.set(await new ZCL_CAP2UI5_EXIT().constructor_());
+  registerClass(ZCL_CAP2UI5_EXIT, { name: "ZCL_CAP2UI5_EXIT", interfaces: [IF_NAME], replace: true });
+  const ref = objectRef(await new ZCL_CAP2UI5_EXIT().constructor_(), IF_NAME);
   await abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].set_instance({ io_exit: ref });
   return ZCL_CAP2UI5_EXIT;
 }

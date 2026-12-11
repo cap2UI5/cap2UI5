@@ -44,6 +44,15 @@ starts with 0, a minor release may break the API.
   records are made when `main( )` has returned, and their errors used to point
   into the plugin.
 
+- **The plugin registers its classes through the runtime's `registerClass( )`**
+  where the runtime has one (abap2UI5 after 1.152.0): apps, the draft store
+  and the exit, their attributes, the signatures the client reads, the typed
+  references. The transpiler's class format is the runtime's to keep, tested
+  there against what the transpiler emits; `lib/abi.js` has the same
+  functions for 1.151.0. An app's attributes are the class's, read once when
+  it is defined - an instance with other fields than the first is refused,
+  where before the last instance built rewrote them for every other one.
+
 ### Fixed
 
 - **A draft written again under its id failed on PostgreSQL** with

@@ -7,6 +7,7 @@ const { pathToFileURL } = require("url");
 const { installExit } = require("./define-exit");
 const { definedApps } = require("./define-app");
 const { bindTurn } = require("./turn");
+const { bindAbi, registerClass, objectRef } = require("./abi");
 
 const LOG = cds.log("cap2ui5");
 
@@ -50,16 +51,17 @@ async function boot() {
   const { framework } = await import("@abap2ui5/node-runtime/srv/framework.mjs");
   await host.initialize({ draftSweepMs: 0 });
 
-  // Drafts go into the CAP database, not the ABAP runtime's private SQLite.
-  // This is Naht 1 doing its job: one set_instance( ) and the framework's
-  // session state is an ordinary CDS entity, sharing the project's connection,
-  // transactions and authorization with every other service.
+  // Drafts go into the CAP database, not the ABAP runtime's private SQLite:
+  // one set_instance( ) and the framework's session state is an ordinary CDS
+  // entity, sharing the project's connection, transactions and authorization
+  // with every other service.
+  bindAbi(host);                                 // the runtime's registerClass( ) where it has one - lib/abi.js
   const { ZCL_CDS_DRAFT_STORE } = require("./draft-store");
-  abap.Classes["ZCL_CDS_DRAFT_STORE"] = ZCL_CDS_DRAFT_STORE;
-  const ref = new abap.types.ABAPObject({ qualifiedName: "Z2UI5_IF_UI5_DRAFT_STORE" });
-  ref.set(await new ZCL_CDS_DRAFT_STORE().constructor_());
+  registerClass(ZCL_CDS_DRAFT_STORE, { name: "ZCL_CDS_DRAFT_STORE", interfaces: ["Z2UI5_IF_UI5_DRAFT_STORE"], replace: true });
   const fw = framework();
-  await fw.z2ui5_cl_ui5_srv_draft.set_instance({ store: ref });
+  await fw.z2ui5_cl_ui5_srv_draft.set_instance({
+    store: objectRef(await new ZCL_CDS_DRAFT_STORE().constructor_(), "Z2UI5_IF_UI5_DRAFT_STORE"),
+  });
   await fw.z2ui5_cl_ui5_app_cont.set_serializer({
     serializer: new abap.types.ABAPObject({ qualifiedName: "Z2UI5_IF_UI5_SERIALIZER" }),
   });
@@ -165,7 +167,7 @@ async function loadApps(conf) {
     const n = await importAll(dir);
     for (const [app, cls] of before) {
       if (abap.Classes[app] === cls) continue;
-      abap.Classes[app] = cls;
+      registerClass(cls, { name: app, interfaces: cls.IMPLEMENTED_INTERFACES, attributes: cls.ATTRIBUTES, replace: true });
       LOG.warn(`${name} defines ${app}, which ${origin.get(app)} defines already - that one stays`);
     }
     record(name);
