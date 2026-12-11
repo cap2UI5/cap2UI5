@@ -1,0 +1,17 @@
+{
+  "name": "cap2ui5-fixture-mtx",
+  "private": true,
+  "description": "A multitenant project (@sap/cds-mtxs, a SQLite database per tenant) - mtx.test.mjs subscribes two tenants and serves it.",
+  "dependencies": {
+    "@cap-js/sqlite": "*",
+    "@sap/cds": "*",
+    "@sap/cds-mtxs": "*",
+    "@cap2ui5/cds-plugin": "*"
+  },
+  "cds": {
+    "requires": {
+      "multitenancy": true,
+      "db": { "kind": "sqlite", "credentials": { "url": "mtx.sqlite" } }
+    }
+  }
+}

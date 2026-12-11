@@ -24,15 +24,17 @@
   "scripts": {
     "start": "cds-serve",
     "test": "cds-deploy && node --test test/*.test.mjs",
-    "test:browser": "cds-deploy && node --test test/browser.e2e.mjs",
+    "test:browser": "cds-deploy && node --test test/*.e2e.mjs",
     "cold-test": "node cold-test.mjs",
     "bench": "cds-deploy && node bench.mjs",
-    "test:postgres": "cds-deploy && node --test $(ls test/*.test.mjs | grep -vE '/(app-packages|example|log)\\.test\\.mjs$')"
+    "test:postgres": "cds-deploy && node --test $(ls test/*.test.mjs | grep -vE '/(app-packages|example|log|mtx)\\.test\\.mjs$')"
   },
   "devDependencies": {
     "@cap-js/cds-test": "^1.0.2",
     "@cap2ui5/abap2js": "*",
     "@modelcontextprotocol/sdk": "^1.30.1",
+    "@sap/approuter": "^23.5.0",
+    "@sap/cds-mtxs": "^4.2.3",
     "@sap/xssec": "^4",
     "playwright": "^1.63.0"
   }

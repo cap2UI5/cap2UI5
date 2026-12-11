@@ -53,6 +53,14 @@ starts with 0, a minor release may break the API.
   it is defined - an instance with other fields than the first is refused,
   where before the last instance built rewrote them for every other one.
 
+- **Multitenancy and the approuter are tested.** A project with
+  `@sap/cds-mtxs` and two subscribed tenants keeps each tenant's drafts in
+  the tenant's database, and a draft id from the other tenant finds nothing
+  (`mtx.test.mjs`). Behind a real `@sap/approuter` with an `xsuaa` route and
+  its CSRF protection on, the frontend fetches the token after the first
+  `403` and the roundtrip is answered (`approuter.e2e.mjs`, with the browser
+  test). The README said both only from reading the code.
+
 ### Fixed
 
 - **A draft written again under its id failed on PostgreSQL** with

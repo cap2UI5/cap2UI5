@@ -420,9 +420,10 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
   `x-csrf-token: Required` by fetching the token with a HEAD request and
   sending the roundtrip again with it
   ([abap2UI5#2802](https://github.com/abap2UI5/abap2UI5/pull/2802), in the
-  runtime from 1.146.0 on). That is read from the frontend's code; this
-  repository has no test against an approuter. Only a runtime older than
-  1.146.0 - an `overrides` to 1.145.0 - sends no token and needs
+  runtime from 1.146.0 on). `test/project/test/approuter.e2e.mjs` runs that
+  in a browser, through a real `@sap/approuter` with an `xsuaa` route and
+  the protection on. Only a runtime older than 1.146.0 - an `overrides` to
+  1.145.0 - sends no token and needs
   `"csrfProtection": false` on these routes. Beside the approuter's token
   the framework runs its own CSRF check: it compares `Origin`/`Referer` with
   the host, and the user exit configures it.
@@ -472,9 +473,14 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
   `DELETE` from a scheduled job of the project's own and answers how many
   rows went (`{ hours }` for another expiry; per tenant inside
   `cds.tx({ tenant }, ...)`).
-- **Multitenancy (MTX):** not tested yet. The draft store reads and writes
-  through `cds.run`, which follows `cds.context`. The drafts should therefore
-  land in each tenant's database like any other row, but no test proves it.
+- **Multitenancy (MTX):** the draft store reads and writes through
+  `cds.run`, which follows `cds.context`, so a tenant's drafts are in the
+  tenant's database, and a draft id from another tenant finds nothing. The
+  session a roundtrip runs in is the tenant's and the user's.
+  `cap2ui5.Drafts` is part of the model, so a subscription deploys it into
+  the new tenant's database. `test/project/test/mtx.test.mjs` subscribes two
+  tenants of a project with `@sap/cds-mtxs` (SQLite, a database per tenant)
+  and checks this. HANA's HDI containers per tenant are not tested.
 
 ## Performance
 
