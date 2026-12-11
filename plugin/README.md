@@ -421,15 +421,21 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
   `"csrfProtection": false` on these routes. Beside the approuter's token
   the framework runs its own CSRF check: it compares `Origin`/`Referer` with
   the host, and the user exit configures it.
-- **Scaling:** roundtrips run **one at a time per process** - the transpiled
-  framework keeps per-request state where ABAP keeps it per work process. A
-  roundtrip costs milliseconds, so that is rarely felt, but an app whose
-  `main( )` awaits a slow query holds every other user's roundtrip for as
-  long. So: keep I/O in `main( )` short, scale with instances - the drafts
-  are in the database, so any instance answers any roundtrip - and watch the
-  log, which warns when a roundtrip waited a second or more for its turn. An
-  async `main( )` is given up after `timeout` (a minute) with a 504. The one
-  thing that does not scale out is a *stateful* ABAP app
+- **Scaling:** in the framework, roundtrips run **one at a time per
+  process** - the transpiled framework keeps per-request state where ABAP
+  keeps it per work process. A runtime with `outside( )` (after 1.152.0)
+  lets a roundtrip give that turn away while it waits - for the database, an
+  async `main( )`, an exit hook - so another user's roundtrip runs meanwhile.
+  On SQLite they still take turns: a roundtrip is a transaction, and SQLite
+  has one connection. With an older runtime an app whose `main( )` awaits a
+  slow query holds every other user's roundtrip for as long. So: keep I/O in
+  `main( )` short, scale with instances - the drafts are in the database, so
+  any instance answers any roundtrip - and watch the log, which warns when a
+  roundtrip that came in behind others took a second or more. An async
+  `main( )` is given up after `timeout` (a minute) with a 504. After an
+  `await` in `main( )`, `client.raw` calls go back into the framework in
+  the roundtrip's own state; once the roundtrip is answered they are
+  refused. The one thing that does not scale out is a *stateful* ABAP app
   (`set_session_stateful( )`): its session lives in the process, so it needs
   sticky routing and is lost in a restart.
 - **Transactions:** a roundtrip is one transaction of the project's

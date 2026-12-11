@@ -6,6 +6,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const { installExit } = require("./define-exit");
 const { definedApps } = require("./define-app");
+const { bindTurn } = require("./turn");
 
 const LOG = cds.log("cap2ui5");
 
@@ -64,6 +65,8 @@ async function boot() {
   });
   LOG.info("drafts live in cap2ui5.Drafts");
 
+  // outside( ): a roundtrip that waits for its queries gives the turn away
+  if (bindTurn(host)) LOG.info("roundtrips give the framework to the next one while they wait for the database");
   return { exclusive: host.exclusive, withSession: host.withSession, shim: fw.cl_express_icf_shim };
 }
 

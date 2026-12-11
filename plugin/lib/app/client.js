@@ -37,6 +37,8 @@ function roundtripState(c, app, asked, isFrameworkField) {
     placeholders: [],                      // token number -> what it stands for
     queue: [],                             // the commands, in the order main( ) made them
     hrefAsked: false,                      // main( ) called app_state_get_href( )
+    within: null,                          // while main( ) waits outside the framework: back into it (lib/turn.js)
+    closed: false,                         // the roundtrip is over
     plain: null,                           // the proxy main( ) runs on - lib/define-app.js
     TOK_PREFIX: prefix,
     TOK_RE: new RegExp(`${prefix}(\\d+)_`, "g"),
@@ -87,7 +89,7 @@ const boxIn = (app, field, keys) => keys.reduce((box, k) => (k === "*" ? box.get
 
 /** @returns the client main( ) is handed */
 function createClient(rt) {
-  const { c, bound, placeholders, queue, TOK_PREFIX,
+  const { bound, placeholders, queue, TOK_PREFIX,
     onInit, onNavigated, prevStack, onNavBack, navTag, got, eventName, startParams, eventArgs, prevApp,
     appStateHref } = rt;
   const tokens = new Map();               // JSON of that -> token, one per distinct call
@@ -318,7 +320,7 @@ function createClient(rt) {
     },
 
     ...constants(),                          // cs_event, cs_view, cs_nav_mode, cs_device - cs_transition
-    raw: c,                                  // the transpiled z2ui5_if_client, async
+    raw: rawClient(rt),                      // the transpiled z2ui5_if_client, async
   };
 
 
@@ -384,6 +386,27 @@ function createClient(rt) {
   }
 
   return client;
+}
+
+/** The transpiled client, for a method the JavaScript one does not wrap.
+ *  Called while main( ) waits outside the framework, a method goes through
+ *  within( ) (lib/turn.js) - with the turn, in this roundtrip's state - and
+ *  once the roundtrip is over it is refused: the client it would call
+ *  belongs to a roundtrip that has been answered. */
+function rawClient(rt) {
+  return new Proxy(rt.c, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop);
+      if (typeof v !== "function") return v;
+      return (...args) => {
+        if (rt.closed) {
+          throw new Error(`client.raw.${String(prop)}( ): the roundtrip of this main( ) is over - it was answered, ` +
+            `or given up after cds.requires.cap2ui5.timeout`);
+        }
+        return rt.within ? rt.within(() => v.apply(target, args)) : v.apply(target, args);
+      };
+    },
+  });
 }
 
 /** What survives a cut or a case change of a placeholder - of THIS

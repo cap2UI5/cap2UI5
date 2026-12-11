@@ -17,24 +17,24 @@ const { definedApps, configure, MAIN_TIMEOUT } = require("./lib/define-app");
 const { startupHints } = require("./lib/hints");
 const { config } = require("./lib/config");
 const { Answer } = require("./lib/answer");
+const { givesTurn } = require("./lib/turn");
 
 // One logger, as every CAP module and plugin has: plain `[cap2ui5] - ...` lines
 // in development, and in production the JSON records CAP writes for itself,
 // with the request's correlation_id - so the plugin's lines land in the same
 // log search as everything else instead of as loose text on stdout.
 const LOG = cds.log("cap2ui5");
-
-// When the queue of roundtrips says it is slow: a roundtrip that waited this
-// long for its turn, and no more often than that - see roundtrip( ).
+// When the queue of roundtrips says it is slow: a roundtrip that came in
+// behind others and took this long, and no more often than that - slow( ).
 const QUEUE_WARN_MS = 1000;
 const QUEUE_WARN_EVERY_MS = 10000;
+
+/** thrown inside the transaction of a roundtrip whose answer says it failed */
+const ROLLBACK = Symbol("cap2ui5.rollback");
 
 // A request-derived reference (the correlation id) made fit for an error
 // body: letters, digits and . _ : - only, at most 128 of them, "-" when
 // nothing is left.
-/** thrown inside the transaction of a roundtrip whose answer says it failed */
-const ROLLBACK = Symbol("cap2ui5.rollback");
-
 const safeRef = (id) => String(id ?? "").replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 128) || "-";
 
 // `cds add cap2ui5`: the first app. cds.add exists only while cds add runs,
@@ -218,15 +218,17 @@ cds.on("bootstrap", (app) => {
   // given up after the timeout, a 4xx/5xx of the framework - rolls back, and
   // one that commits is what the browser is told about.
   //
-  // One at a time per process: the transpiled framework keeps per-request
-  // state where ABAP keeps it per work process, so the roundtrip runs in the
-  // runtime package's exclusive( ), in the stateful session of the CAP user
-  // who calls (withSession( ), bound to tenant and id). Both are described
-  // where they live: srv/hostcore.mjs, ONE REQUEST AT A TIME and STATEFUL
-  // SESSIONS. A roundtrip that waited a second or more for its turn says so,
+  // In the framework one at a time per process: the transpiled framework
+  // keeps per-request state where ABAP keeps it per work process, so the
+  // roundtrip runs in the runtime package's exclusive( ), in the stateful
+  // session of the CAP user who calls (withSession( ), bound to tenant and
+  // id) - see srv/hostcore.mjs there. Where the runtime has outside( )
+  // (lib/turn.js), a roundtrip gives that turn away while it waits for the
+  // database or for an async main( ), and the next one runs meanwhile.
+  // A roundtrip that took a second or more and came in behind others says so,
   // at most every ten seconds.
   async function roundtrip(req, res) {
-    const queuedAt = Date.now();
+    const arrived = Date.now();
     const ahead = inFlight++;
     const user = cds.context?.user;
     const owner = user?.id ? `${cds.context?.tenant ?? ""}\u0000${user.id}` : "";
@@ -235,12 +237,6 @@ cds.on("bootstrap", (app) => {
       await cds.tx(async () => {
         const host = await ready;
         await host.exclusive(() => {
-          const waited = Date.now() - queuedAt;
-          if (waited >= QUEUE_WARN_MS && Date.now() - warnedAt >= QUEUE_WARN_EVERY_MS) {
-            warnedAt = Date.now();
-            LOG.warn(`a roundtrip waited ${waited} ms behind ${ahead} other(s): roundtrips run one at a time per ` +
-              `process, so a slow main( ) holds everyone - look for the app that awaits, or run more instances`);
-          }
           if (!req.body || !Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0);
           return host.withSession(req, answer, () => host.shim.run({ req, res: answer, class: "ZCL_SICF" }), { owner });
         });
@@ -250,8 +246,20 @@ cds.on("bootstrap", (app) => {
       if (e !== ROLLBACK) return fail(e, res);
     } finally {
       inFlight--;
+      if (ahead) slow(Date.now() - arrived, ahead);
     }
     answer.writeTo(res);
+  }
+
+  /** A roundtrip that came in behind others and took a second or more: they
+   *  take turns - in the framework, or for SQLite's one connection. */
+  function slow(ms, ahead) {
+    if (ms < QUEUE_WARN_MS || Date.now() - warnedAt < QUEUE_WARN_EVERY_MS) return;
+    warnedAt = Date.now();
+    const why = !givesTurn() ? "roundtrips run one at a time per process, so a slow main( ) holds everyone"
+      : cds.env.requires?.db?.kind === "sqlite" ? "a roundtrip is a transaction, and on SQLite's one connection they take turns"
+        : "the database or the framework kept it waiting";
+    LOG.warn(`a roundtrip took ${ms} ms behind ${ahead} other(s): ${why} - look for the app that awaits, or run more instances`);
   }
 
   /** A roundtrip that threw: rolled back, and answered with a reference.

@@ -18,6 +18,17 @@ starts with 0, a minor release may break the API.
   its 504 cannot write any more ("Transaction is rolled back"). Before, every
   statement committed on its own, so an app that inserted a row and then
   threw left the row behind while its user saw an error.
+- **A roundtrip that waits gives the framework to the next one** - with a
+  runtime that has `outside( )` (abap2UI5 after 1.152.0). The draft store's
+  queries, an `async main( )` and the exit hooks run outside the framework's
+  one turn, so another user's roundtrip runs meanwhile instead of queueing
+  behind a slow query. On SQLite roundtrips still take turns - each is a
+  transaction, and SQLite has one connection. With 1.151.0 nothing changes.
+  After an `await` in `main( )`, `client.raw` goes back into the framework in
+  the roundtrip's own state; called once the roundtrip is answered, it
+  throws instead of touching another user's. The log's warning now names a
+  roundtrip that came in behind others and took a second or more
+  ("a roundtrip took ... ms behind ... other(s)").
 
 ### Fixed
 

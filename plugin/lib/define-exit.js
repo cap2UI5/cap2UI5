@@ -27,6 +27,7 @@
 // (lib/runtime.js); this replaces them once the app modules have loaded.
 const cds = require("@sap/cds");
 const { isDeepStrictEqual } = require("node:util");
+const { outside } = require("./turn");
 
 const IF_NAME = "Z2UI5_IF_UI5_EXIT";
 const LOG = cds.log("cap2ui5");
@@ -129,8 +130,11 @@ async function run(hook, INPUT, name) {
   // one cfg.t_security_header.push( … ) changed the array `before` holds
   // too - so the comparison saw no change and the header was dropped.
   const after = structuredClone(before);
+  const ctx = context(INPUT.is_context);
   try {
-    await hook(after, context(INPUT.is_context));
+    // the project's code - it may await its own configuration - without the
+    // turn in the framework (lib/turn.js); it touches nothing but `after`
+    await outside(() => hook(after, ctx));
   } catch (e) {
     LOG.error(`user exit ${name} failed - the framework defaults stand:`, e);
     return;

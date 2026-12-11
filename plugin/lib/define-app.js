@@ -74,7 +74,8 @@
 const cds = require("@sap/cds");
 const { t, isBoxed, shapeOf, initialOf, wrap, fieldNameError, abapName, isFrameworkField } = require("./app/types");
 const { z2ui5_if_client } = require("./app/interface");
-const { MAIN_TIMEOUT, limits, configure, within } = require("./app/timeout");
+const { MAIN_TIMEOUT, limits, configure, within: timed } = require("./app/timeout");
+const { outside } = require("./turn");
 const { before } = require("./app/before");
 const { roundtripState, createClient } = require("./app/client");
 const { instanceProxy } = require("./app/proxy");
@@ -189,14 +190,27 @@ function defineApp(name, cls, opts = {}) {
       const client = createClient(rt);
       try {
         const running = userMain.call(plain, client);
-        // await: an async main still works - within the time it may take
-        if (limits.timeout && typeof running?.then === "function") await within(running, limits.timeout, INTERNAL);
-        else await running;
+        // An async main( ) waits for something - its own query, mostly - and
+        // does so WITHOUT the turn in the framework (lib/turn.js): the next
+        // roundtrip runs meanwhile. What it calls on client.raw then goes
+        // through within( ), in this roundtrip's state; within its time limit.
+        if (typeof running?.then === "function") {
+          await outside(async (within) => {
+            rt.within = within;
+            try {
+              await (limits.timeout ? timed(running, limits.timeout, INTERNAL) : running);
+            } finally {
+              rt.within = null;
+            }
+          });
+        }
         writeBack();
+        await flush(rt);
       } catch (e) {
         throw privateMemberError(e, INTERNAL) ?? e;
+      } finally {
+        rt.closed = true;                        // a main( ) given up cannot reach the framework any more
       }
-      await flush(rt);
     }
   }
 

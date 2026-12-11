@@ -54,16 +54,21 @@ export function freePort() {
  *  before each one). */
 export function serve() {
   const log = cds.test.log();
-  // its own database, in memory: test files run in parallel processes, and
-  // one SQLite file shared by all of them refuses a transaction that reads
-  // and then writes while another process writes ("database is locked")
-  const t = cds.test(TEST_PROJECT, "--in-memory");
+  // on SQLite its own database, in memory: test files run in parallel
+  // processes, and one SQLite file shared by all of them refuses a
+  // transaction that reads and then writes while another process writes
+  // ("database is locked"). PostgreSQL (npm run test:postgres) takes them all.
+  const t = SQLITE ? cds.test(TEST_PROJECT, "--in-memory") : cds.test(TEST_PROJECT);
   return {
     get url() { return `${t.url}/rest/root/z2ui5`; },
     get port() { return Number(new URL(t.url).port); },
     out: () => log.output,
   };
 }
+
+/** whether the suite runs on SQLite, the project's own database - not on
+ *  the PostgreSQL of npm run test:postgres */
+const SQLITE = (process.env.CDS_REQUIRES_DB_KIND ?? "sqlite") === "sqlite";
 
 /** The database the children of THIS test process share: a copy of the
  *  deployed db.sqlite, made on first use and removed on exit. One per test
@@ -86,7 +91,7 @@ function childDatabase() {
  *  `root` is the project it serves: this one, examples/bookshop, or a fixture project inside
  *  this repository, which finds CAP and the plugin in the workspace. */
 export async function boot(label, { port = freePort(), env = {}, root = TEST_PROJECT } = {}) {
-  const db = root === TEST_PROJECT ? { CDS_REQUIRES_DB_CREDENTIALS_URL: childDatabase() } : {};
+  const db = root === TEST_PROJECT && SQLITE ? { CDS_REQUIRES_DB_CREDENTIALS_URL: childDatabase() } : {};
   const p = spawn(process.execPath, [SERVE], {
     cwd: root,
     env: { ...process.env, PORT: String(port), ...db, ...env },
