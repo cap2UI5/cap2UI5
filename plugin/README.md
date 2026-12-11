@@ -432,6 +432,12 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
   thing that does not scale out is a *stateful* ABAP app
   (`set_session_stateful( )`): its session lives in the process, so it needs
   sticky routing and is lost in a restart.
+- **Transactions:** a roundtrip is one transaction of the project's
+  database - the draft and whatever the app wrote through `cds.ql` commit
+  together after `main( )`, before the browser is answered. A roundtrip that
+  fails rolls back, the app's rows included. A write that must stay even if
+  the roundtrip fails - an audit record, say - goes into a transaction of its
+  own: `await cds.tx(tx => tx.run(INSERT...))` commits on its own.
 - **Body size:** a roundtrip carries the app's whole model.
   `cds.server.body_parser.limit`, CAP's global limit, applies here too;
   `body_parser.limit` above overrides it for this route.

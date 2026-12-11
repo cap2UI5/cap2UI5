@@ -16,6 +16,7 @@ const { locate, boot, loadApps } = require("./lib/runtime");
 const { definedApps, configure, MAIN_TIMEOUT } = require("./lib/define-app");
 const { startupHints } = require("./lib/hints");
 const { config } = require("./lib/config");
+const { Answer } = require("./lib/answer");
 
 // One logger, as every CAP module and plugin has: plain `[cap2ui5] - ...` lines
 // in development, and in production the JSON records CAP writes for itself,
@@ -31,6 +32,9 @@ const QUEUE_WARN_EVERY_MS = 10000;
 // A request-derived reference (the correlation id) made fit for an error
 // body: letters, digits and . _ : - only, at most 128 of them, "-" when
 // nothing is left.
+/** thrown inside the transaction of a roundtrip whose answer says it failed */
+const ROLLBACK = Symbol("cap2ui5.rollback");
+
 const safeRef = (id) => String(id ?? "").replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 128) || "-";
 
 // `cds add cap2ui5`: the first app. cds.add exists only while cds add runs,
@@ -207,73 +211,60 @@ cds.on("bootstrap", (app) => {
   });
   if (agent) afterLoad.push(agent.checkApps);
 
-  // One roundtrip: upstream's express adapter with the framework's ICF handler.
+  // One roundtrip: upstream's express adapter with the framework's ICF handler,
+  // in ONE transaction of the project's database - the draft and whatever the
+  // app wrote commit together, or not at all. The answer is held until then
+  // (lib/answer.js): a roundtrip that failed - an app that threw, a main( )
+  // given up after the timeout, a 4xx/5xx of the framework - rolls back, and
+  // one that commits is what the browser is told about.
   //
-  // One at a time per process. The transpiled framework keeps per-request
-  // state where ABAP keeps it per work process - the shim's static server
-  // entity, sy, the open transaction, the handler's class-data - and the
-  // draft store here really awaits (cds.run), so without the queue a second
-  // request runs inside the first and both share that state. The queue is the
-  // runtime package's exclusive( ), and inside it each roundtrip runs in its
-  // stateful session - the package's withSession( ), bound to the CAP user
-  // who calls (tenant and id), so a session only ever answers its owner.
-  // Both are described where they live: srv/hostcore.mjs, ONE REQUEST AT A
-  // TIME and STATEFUL SESSIONS.
-  //
-  // The price is that one slow roundtrip is everybody's: a main( ) awaiting a
-  // slow query holds all the others. So the wait is measured, and a roundtrip
-  // that stood in the queue for a second or more says so - at most every ten
-  // seconds, since under load every roundtrip would. An async main( ) itself
-  // is bounded by cds.requires.cap2ui5.timeout (lib/app/timeout.js).
+  // One at a time per process: the transpiled framework keeps per-request
+  // state where ABAP keeps it per work process, so the roundtrip runs in the
+  // runtime package's exclusive( ), in the stateful session of the CAP user
+  // who calls (withSession( ), bound to tenant and id). Both are described
+  // where they live: srv/hostcore.mjs, ONE REQUEST AT A TIME and STATEFUL
+  // SESSIONS. A roundtrip that waited a second or more for its turn says so,
+  // at most every ten seconds.
   async function roundtrip(req, res) {
     const queuedAt = Date.now();
     const ahead = inFlight++;
     const user = cds.context?.user;
     const owner = user?.id ? `${cds.context?.tenant ?? ""}\u0000${user.id}` : "";
+    const answer = new Answer();
     try {
-      const host = await ready.catch(() => null);  // a failed boot is roundtripNow's to answer
-      const run = () => {
-        const waited = Date.now() - queuedAt;
-        if (waited >= QUEUE_WARN_MS && Date.now() - warnedAt >= QUEUE_WARN_EVERY_MS) {
-          warnedAt = Date.now();
-          LOG.warn(`a roundtrip waited ${waited} ms behind ${ahead} other(s): roundtrips run one at a time per ` +
-            `process, so a slow main( ) holds everyone - look for the app that awaits, or run more instances`);
-        }
-        return host ? host.withSession(req, res, () => roundtripNow(req, res), { owner }) : roundtripNow(req, res);
-      };
-      return await (host ? host.exclusive(run) : run());
+      await cds.tx(async () => {
+        const host = await ready;
+        await host.exclusive(() => {
+          const waited = Date.now() - queuedAt;
+          if (waited >= QUEUE_WARN_MS && Date.now() - warnedAt >= QUEUE_WARN_EVERY_MS) {
+            warnedAt = Date.now();
+            LOG.warn(`a roundtrip waited ${waited} ms behind ${ahead} other(s): roundtrips run one at a time per ` +
+              `process, so a slow main( ) holds everyone - look for the app that awaits, or run more instances`);
+          }
+          if (!req.body || !Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0);
+          return host.withSession(req, answer, () => host.shim.run({ req, res: answer, class: "ZCL_SICF" }), { owner });
+        });
+        if (answer.failed) throw ROLLBACK;
+      });
+    } catch (e) {
+      if (e !== ROLLBACK) return fail(e, res);
     } finally {
       inFlight--;
     }
+    answer.writeTo(res);
   }
 
-  async function roundtripNow(req, res) {
-    try {
-      const { shim } = await ready;
-      if (!req.body || !Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0);
-      await shim.run({ req, res, class: "ZCL_SICF" });
-    } catch (e) {
-      // The detail goes to the log, not to the caller: CDS and driver messages
-      // carry entity names, SQL fragments and deployment paths, none of which
-      // a roundtrip client needs and all of which are free reconnaissance.
-      //
-      // The reference is the correlation id, and CAP takes that from the
-      // request's x-correlation-id (or x-request-id ...) header when there is
-      // one - so it is request data nothing has validated, and a backend must
-      // not reflect that into an error body (abap2UI5/protocol, open question
-      // 3). Stripped to what an id is made of, as the framework strips a
-      // class name: a UUID or any other well-formed id passes unchanged.
-      const ref = safeRef(cds.context?.id);
-      // main( ) ran out of time (lib/app/timeout.js): 504, so a log and a
-      // proxy can tell a roundtrip that was given up from one that broke
-      const late = e?.code === MAIN_TIMEOUT;
-      LOG.error(`roundtrip ${late ? "timed out" : "failed"} (${ref}):`, e);
-      // nosniff as the framework's own error bodies carry it: text, never a
-      // page a browser might guess its way into rendering
-      if (!res.headersSent) {
-        res.status(late ? 504 : 500).type("text/plain").set("X-Content-Type-Options", "nosniff")
-          .send(`roundtrip ${late ? "timed out" : "failed"} (${ref})`);
-      }
-    }
+  /** A roundtrip that threw: rolled back, and answered with a reference.
+   *  The detail goes to the log, not to the caller - CDS and driver messages
+   *  carry entity names, SQL fragments and deployment paths. The reference is
+   *  the correlation id, which CAP may take from a request header, so it is
+   *  stripped to what an id is made of before it reaches the body. */
+  function fail(e, res) {
+    const ref = safeRef(cds.context?.id);
+    const late = e?.code === MAIN_TIMEOUT;      // lib/app/timeout.js: 504, given up rather than broken
+    LOG.error(`roundtrip ${late ? "timed out" : "failed"} (${ref}):`, e);
+    if (res.headersSent) return;
+    res.status(late ? 504 : 500).type("text/plain").set("X-Content-Type-Options", "nosniff")
+      .send(`roundtrip ${late ? "timed out" : "failed"} (${ref})`);
   }
 });

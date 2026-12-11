@@ -8,6 +8,17 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **A roundtrip is one transaction of the project's database.** The draft
+  and every row the app wrote through `cds.ql` commit together, and the
+  browser is answered only once they have: a roundtrip that fails - an app
+  that throws, a `main( )` given up after `timeout`, a framework error -
+  rolls back what the app wrote, and an `async main( )` that carries on after
+  its 504 cannot write any more ("Transaction is rolled back"). Before, every
+  statement committed on its own, so an app that inserted a row and then
+  threw left the row behind while its user saw an error.
+
 ### Fixed
 
 - **A draft written again under its id failed on PostgreSQL** with
