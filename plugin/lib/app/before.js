@@ -1,7 +1,9 @@
 // What main( ) may ask that the framework can only answer asynchronously,
 // asked BEFORE main( ) runs: main( ) is synchronous, and a query has to
 // answer inline. What the app calls (a command) is recorded instead and made
-// after it - lib/app/flush.js.
+// after it - lib/app/flush.js. This list is closed: a query that cannot be
+// answered up front without a side effect - get_app( id ),
+// app_state_get_href( ) - is asynchronous instead (AGENTS.md, "The client").
 const { S, readState } = require("./types");
 
 /** @param c the transpiled z2ui5_if_client of this roundtrip
@@ -71,30 +73,7 @@ async function before(c) {
   // app can still read.
   const prevRef = await c.z2ui5_if_client$get_app_prev({ result: 1 });
   const prevApp = readState(abap.compare.initial(prevRef) ? null : prevRef.get());
-  // The app's own fields - what _bind( ) can name. NOT bound here: a
-  // field becomes part of the model when the app binds it, as in ABAP,
-  // where the framework sends and accepts only bound attributes - bound up
-  // front, every field would reach the browser and the browser could write
-  // every field, a forged IS_ADMIN included. See boundPath( ).
-  // app_state_get_href( ): composed from the browser's location and this
-  // roundtrip's draft id, no side effect - so it can be answered up front,
-  // which an app needs because it writes the link into a bound field.
-  //
-  // It HAS a side effect since abap2UI5 1.151.0: the link outlives the
-  // session, so the framework marks the draft it names as one pruning
-  // must keep (z2ui5_cl_ui5_app_cont->mt_draft_keep). Asked for every
-  // roundtrip, that protected every draft and cap2ui5.Drafts was never
-  // pruned. So the mark of this up-front call is taken back, and the
-  // framework is asked again after main( ) when the app really asked.
-  const draftKeep = c.mo_action.get().mo_app.get().mt_draft_keep;
-  const keptBefore = draftKeep.array().slice();
-  const appStateHref = String((await c.z2ui5_if_client$app_state_get_href({ result: 1 })).get());
-  draftKeep.clear();
-  for (const row of keptBefore) draftKeep.append(row);
-
-
-  return { onInit, onNavigated, prevStack, onNavBack, navTag, got, eventName, startParams, eventArgs, prevApp,
-    appStateHref };
+  return { onInit, onNavigated, prevStack, onNavBack, navTag, got, eventName, startParams, eventArgs, prevApp };
 }
 
 module.exports = { before };

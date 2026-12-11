@@ -30,6 +30,20 @@ starts with 0, a minor release may break the API.
   roundtrip that came in behind others and took a second or more
   ("a roundtrip took ... ms behind ... other(s)").
 
+- **Breaking: `client.get_app( id )` and `client.app_state_get_href( )` are
+  asynchronous** - `await` them, in an `async main( )`. `get_app( id )` used
+  to answer a handle that could be written but not read, since the draft was
+  only loaded after `main( )`; awaited, the app is there, and its fields read
+  as well as write. `app_state_get_href( )` was asked before every `main( )`,
+  and the mark the framework sets with it - keep this draft, a link names it -
+  was taken back from the framework's internals afterwards; now it is asked
+  when the app asks. Unawaited, either one throws and says so, instead of
+  `[object Promise]` in a field.
+- **An error in a call made after `main( )` names the line that made it** -
+  "made by main( ) at srv/apps/my-app.js:12:7". The commands the client
+  records are made when `main( )` has returned, and their errors used to point
+  into the plugin.
+
 ### Fixed
 
 - **A draft written again under its id failed on PostgreSQL** with

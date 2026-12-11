@@ -1,13 +1,13 @@
 // After main( ): the placeholders it was handed are resolved by the
 // framework's own calls, in the order it made them, and the commands it
 // recorded are made in that order - lib/app/client.js records them.
-const { isBoxed, isFrameworkField, boundPath, boxOf, wrap, S, B, stringTable } = require("./types");
+const { boundPath, boxOf, S, B, stringTable } = require("./types");
 const { stringList } = require("./interface");
-const { boxIn, DRAFT_APP, TOK_LEFT } = require("./client");
+const { boxIn, DRAFT_APP, TOK_LEFT, presetFields, atCallSite } = require("./client");
 const { renderOf } = require("../view-builder");
 
 async function flush(rt) {
-  const { c, app, plain, bound, placeholders, queue, TOK_PREFIX, TOK_RE } = rt;
+  const { c, app, plain, bound, placeholders, sites, queue, TOK_PREFIX, TOK_RE } = rt;
   // ---- flush: resolve the placeholders, prepare, then replay -----------
   // In markup the placeholder is an attribute value, so the wire string
   // that replaces it is escaped as one - what upstream's view builder does
@@ -89,9 +89,6 @@ async function flush(rt) {
   // answer is what the app was handed; abi-gate.test.mjs holds the two
   // equal, and a runtime that disagrees fails the roundtrip here rather
   // than render a view bound to nothing.
-  // the link main( ) handed out names this roundtrip's draft: now the
-  // framework marks it as one pruning must keep - see appStateHref
-  if (rt.hrefAsked) await c.z2ui5_if_client$app_state_get_href({ result: 1 });
   for (const f of bound) {
     const real = String((await c.z2ui5_if_client$_bind({ val: app[f], result: 1 })).get());
     if (real !== boundPath(f)) {
@@ -102,21 +99,24 @@ async function flush(rt) {
   // In the order the app made them: a placeholder in another one's
   // arguments was made before it, so it is resolved first.
   for (const [i, p] of placeholders.entries()) {
+    try {
+      values[i] = await resolve(p);
+    } catch (e) {
+      throw atCallSite(e, sites[i]);
+    }
+  }
+  async function resolve(p) {
     if (p.kind === "event") {
       const input = { val: S(p.name), result: 1 };
       if (p.args.length) input.t_arg = stringTable(p.args.map((x) => subst(x)));
       if (Object.keys(p.ctrl).length) input.s_ctrl = eventControlBox(p.ctrl);
-      values[i] = (await c.z2ui5_if_client$_event(input)).get();
-    } else if (p.kind === "nav_app_leave") {
-      values[i] = (await c.z2ui5_if_client$_event_nav_app_leave({ result: 1 })).get();
-    } else if (p.kind === "action") {
-      // result supplied: follow_up_action( ) answers the wire and queues nothing
-      values[i] = (await c.z2ui5_if_client$follow_up_action(actionInput(p, { result: 1 }))).get();
-    } else if (p.kind === "client") {
-      values[i] = (await c.z2ui5_if_client$_event_client(actionInput(p, { result: 1 }))).get();
-    } else if (p.kind === "bind") {
-      values[i] = await bindWith(p);
+      return (await c.z2ui5_if_client$_event(input)).get();
     }
+    if (p.kind === "nav_app_leave") return (await c.z2ui5_if_client$_event_nav_app_leave({ result: 1 })).get();
+    // result supplied: follow_up_action( ) answers the wire and queues nothing
+    if (p.kind === "action") return (await c.z2ui5_if_client$follow_up_action(actionInput(p, { result: 1 }))).get();
+    if (p.kind === "client") return (await c.z2ui5_if_client$_event_client(actionInput(p, { result: 1 }))).get();
+    return bindWith(p);
   }
 
   /** nav_app_call( ) wants a BOUND z2ui5_if_app instance. The app may hand
@@ -126,14 +126,9 @@ async function flush(rt) {
    *  which name it was. */
   const appRef = async (app, fields) => {
     let instance = app === plain ? rt.app : app;
-    const draft = app?.[DRAFT_APP];
-    if (draft) {
-      const stored = await c.z2ui5_if_client$get_app({ id: S(draft.id), result: 1 });
-      if (abap.compare.initial(stored)) {
-        throw new Error(`client.get_app( ${draft.id} ): no app is stored under that draft id`);
-      }
-      instance = stored.get();
-      presetFields(instance, draft.writes, `client.get_app( ${draft.id} )`);
+    const stored = app?.[DRAFT_APP];          // await client.get_app( id )
+    if (stored) {
+      instance = stored;
     } else if (typeof app === "string" || typeof app === "function") {
       const Cls = typeof app === "function" ? app : abap.Classes[app.toUpperCase()];
       if (!Cls) {
@@ -148,27 +143,6 @@ async function flush(rt) {
     const ref = new abap.types.ABAPObject({ qualifiedName: "Z2UI5_IF_APP" });
     ref.set(instance);
     return ref;
-  };
-  /** The fields nav_app_call( ) presets, or that the app wrote to what
-   *  get_app( id ) answered: written through a defineApp app's own shapes
-   *  after its constructor_( ) - so they win over its initializers - and
-   *  into an ABAP app's attributes as the transpiler stores them. */
-  const presetFields = (instance, fields, who) => {
-    const name = instance?.constructor?.INTERNAL_NAME ?? "the app";
-    const own = instance?.__shapes;
-    for (const [k, v] of Object.entries(fields)) {
-      if (own) {
-        if (!Object.hasOwn(own, k) || isFrameworkField(k)) {
-          throw new Error(`${who}: ${k} is not a field of ${name} - known: ` +
-            `${Object.keys(own).filter((f) => !isFrameworkField(f)).join(", ")}`);
-        }
-        wrap(instance[k], v, own[k], `${who}: ${k}`);
-        continue;
-      }
-      const box = instance?.[k.toLowerCase()];
-      if (!isBoxed(box)) throw new Error(`${who}: ${k} is not an attribute of ${name}`);
-      box.set(typeof v === "boolean" ? (v ? "X" : " ") : v !== null && typeof v === "object" ? boxOf(v, who) : v);
-    }
   };
   /** A message box's text: a string, or data the framework lays out */
   const boxText = (text) => {
@@ -189,26 +163,39 @@ async function flush(rt) {
   // placeholder reached anything sent is known before the replay decides
   // whether to queue it.
   const prepared = [];
-  for (const [kind, arg] of queue) {
-    if (kind === "view") {
-      prepared.push({ ...strings(arg, ["val", "transition_back"]), val: S(await xmlOf(arg.val)),
-        ...(arg.transition_back === undefined ? {} : { transition_back: B(arg.transition_back) }) });
+  for (const entry of queue) {
+    try {
+      prepared.push(await prepare(entry));
+    } catch (e) {
+      throw atCallSite(e, entry.site);
     }
-    else if (kind === "popup") prepared.push({ val: S(await xmlOf(arg.val)) });
-    else if (kind === "popover") prepared.push({ xml: S(await xmlOf(arg.xml)), by_id: S(subst(arg.by_id)) });
-    else if (kind === "nest" || kind === "nest2") {
-      prepared.push({ ...strings(arg, ["val"]), val: S(await xmlOf(arg.val)) });
-    } else if (kind === "box") {
+  }
+  async function prepare([kind, arg]) {
+    if (kind === "view") {
+      return { ...strings(arg, ["val", "transition_back"]), val: S(await xmlOf(arg.val)),
+        ...(arg.transition_back === undefined ? {} : { transition_back: B(arg.transition_back) }) };
+    }
+    if (kind === "popup") return { val: S(await xmlOf(arg.val)) };
+    if (kind === "popover") return { xml: S(await xmlOf(arg.xml)), by_id: S(subst(arg.by_id)) };
+    if (kind === "nest" || kind === "nest2") return { ...strings(arg, ["val"]), val: S(await xmlOf(arg.val)) };
+    if (kind === "box") {
       const input = { ...strings(arg, ["text", "actions"]), text: boxText(arg.text) };
       if (arg.actions !== undefined) input.actions = stringTable(stringList(arg.actions, "actions").map((x) => subst(x)));
-      prepared.push(input);
-    } else if (kind === "toast") prepared.push(strings(arg));
-    else if (kind === "follow_up") prepared.push(actionInput(arg));
-    else prepared.push(undefined);
+      return input;
+    }
+    if (kind === "toast") return strings(arg);
+    if (kind === "follow_up") return actionInput(arg);
+    return undefined;
   }
 
-  for (const [i, [kind, arg, extra]] of queue.entries()) {
-    const input = prepared[i];
+  for (const [i, entry] of queue.entries()) {
+    try {
+      await replay(entry, prepared[i]);
+    } catch (e) {
+      throw atCallSite(e, entry.site);
+    }
+  }
+  async function replay([kind, arg, extra], input) {
     if (kind === "view") await c.z2ui5_if_client$view_display(input);
     else if (kind === "view_destroy") await c.z2ui5_if_client$view_destroy();
     else if (kind === "popup") await c.z2ui5_if_client$popup_display(input);

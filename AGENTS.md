@@ -93,7 +93,16 @@ Count lines again before quoting a number.
   is also every return, and the one to render in.
 - **A QUERY answers inside a synchronous `main( )`, so it is asked BEFORE
   `main( )`** (`lib/app/before.js`) or kept by the client; **a CALL is
-  recorded and made after it** (`lib/app/flush.js`).
+  recorded and made after it** (`lib/app/flush.js`), and an error it throws
+  there names the line of `main( )` that made it.
+- **That synchronous part is closed.** Asked up front means asked on every
+  roundtrip, so only a query without a side effect and without I/O belongs
+  there. Anything else - a draft read (`get_app( id )`), a call that marks
+  something (`app_state_get_href( )`), whatever upstream adds that needs the
+  framework when it is called - is asynchronous: `pending(frameworkCall( ))`
+  in `lib/app/client.js`, awaited by the app, refused with that `await` named
+  when it is not. No undoing of an up-front call's side effect, no handle
+  that can be written but not read.
 - **`z2ui5_cl_ui5_view_builder` renders nothing itself**: it replays the app's
   chain against the transpiled class after `main( )`. Its one piece of own
   JavaScript, `escape_literal( )`, is pinned to the ABAP method.

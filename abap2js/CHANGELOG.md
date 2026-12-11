@@ -7,6 +7,13 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+### Changed
+
+- `client->app_state_get_href( )` and `client->get_app( id )` translate to an
+  awaited call, and `main( )` to an `async main( )` - the client answers them
+  asynchronously now (`@cap2ui5/cds-plugin`'s CHANGELOG). In a method other
+  than `main( )` they are refused.
+
 ### Added
 
 - The package. The translator and the `cap2ui5 abap2js` command were part of

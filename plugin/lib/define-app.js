@@ -195,6 +195,9 @@ function defineApp(name, cls, opts = {}) {
         // roundtrip runs meanwhile. What it calls on client.raw then goes
         // through within( ), in this roundtrip's state; within its time limit.
         if (typeof running?.then === "function") {
+          // a framework call main( ) started while it held the turn finishes
+          // with it: its continuations would otherwise run without it
+          while (rt.inflight.size) await Promise.allSettled([...rt.inflight]);
           await outside(async (within) => {
             rt.within = within;
             try {

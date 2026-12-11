@@ -50,6 +50,10 @@ rather than guess. What it writes where JavaScript differs from ABAP:
 - `_bind( s_order-customer )` is `_bind("s_order-customer")`; a `_bind( )` of
   anything but an attribute or its component is refused.
 - `nav_app_call( NEW zcl_other( ) )` is `nav_app_call("ZCL_OTHER")`.
+- `client->app_state_get_href( )` and `client->get_app( id )` are awaited -
+  `(await client.app_state_get_href())` - and `main( )` becomes `async`. In a
+  method of its own they are refused: that method, and every one calling it,
+  would have to become `async` as well.
 - `abap_bool` is a boolean; where ABAP turns it into a string - a string
   template, `CONV string( )`, a `t_arg` row - it is `"X"` or `""`, as ABAP
   prints it.

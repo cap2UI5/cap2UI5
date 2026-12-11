@@ -4,7 +4,7 @@
 // to the app state. The fixture is srv/apps/handover.js.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { post, serve } from "./server.mjs";
+import { action, post, serve } from "./server.mjs";
 
 const APP = "ZCL_JS_HANDOVER";
 const FORM = "ZCL_JS_HANDOVER_FORM";
@@ -48,6 +48,22 @@ test("a field the called app does not have is refused, naming the ones it has", 
   // the caller gets a 500 with a correlation id, the log the reason
   assert.equal(wrong.status, 500);
   assert.match(s.out(), /nope is not a field of ZCL_JS_HANDOVER_FORM - known: product, quantity, mode/);
+  // made after main( ) returned - and named by the line of main( ) that asked for it
+  assert.match(s.out(), /made by main\( \) at .*srv[\\/]apps[\\/]handover\.js:\d+:\d+/);
+});
+
+test("a framework call main( ) started before it waited is answered in its own roundtrip", async () => {
+  const start = await P({ app: APP });
+  const r = await P({ app: APP, id: start.json.S_FRONT.ID, event: "LINK_EARLY" });
+  assert.equal(r.status, 200, r.text.slice(0, 300));
+  assert.match(r.json.MODEL.LINK, new RegExp(`#/z2ui5-xapp-state=${r.json.S_FRONT.ID}$`));
+});
+
+test("app_state_get_href( ) is asynchronous - unawaited, it says so instead of writing [object Promise]", async () => {
+  const start = await P({ app: APP });
+  const r = await P({ app: APP, id: start.json.S_FRONT.ID, event: "LINK_UNAWAITED" });
+  assert.equal(r.status, 500);
+  assert.match(s.out(), /client\.app_state_get_href\( \) is asynchronous - what it answers is a Promise: await client\.app_state_get_href\( \)(\n\s+at .*)*?\n\s+at .*srv[\\/]apps[\\/]handover\.js:\d+/);
 });
 
 test("get_app( id ) reaches the caller: fields written to it arrive, as in abap2UI5's sample 025", async () => {
@@ -61,10 +77,19 @@ test("get_app( id ) reaches the caller: fields written to it arrive, as in abap2
   assert.equal(back.json.MODEL.BACKEND_EVENT, "", "and the caller cleared it again");
 });
 
-test("what get_app( id ) answers is written, not read - reading it says so", async () => {
+test("what await get_app( id ) answers is read as well as written", async () => {
+  const start = await P({ app: APP });
+  const info = await P({ app: APP, id: start.json.S_FRONT.ID, event: "INFO" });
+  const form = await P({ app: APP, id: info.json.S_FRONT.ID, event: "EDIT" });
+  const read = await P({ app: FORM, id: form.json.S_FRONT.ID, event: "READ_BACK" });
+  assert.equal(read.status, 200, read.text.slice(0, 300));
+  assert.deepEqual(action(read)?.slice(0, 3), ["MESSAGE_TOAST", "show", "the caller holds /rest/root/z2ui5|draft|INFO and no event"]);
+});
+
+test("get_app( id ) unawaited is refused where it is written, naming the await", async () => {
   const start = await P({ app: APP });
   const form = await P({ app: APP, id: start.json.S_FRONT.ID, event: "EDIT" });
-  const read = await P({ app: FORM, id: form.json.S_FRONT.ID, event: "READ_BACK" });
-  assert.equal(read.status, 500);
-  assert.match(s.out(), /client\.get_app\( \w+ \)\.returned: the app behind a draft id is read from the draft store after main\( \) returns/);
+  const r = await P({ app: FORM, id: form.json.S_FRONT.ID, event: "BACK_UNAWAITED" });
+  assert.equal(r.status, 500);
+  assert.match(s.out(), /client\.get_app\( \w+ \) is asynchronous - what it answers is a Promise: await client\.get_app\( \w+ \)/);
 });

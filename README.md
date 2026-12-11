@@ -118,8 +118,8 @@ and refuses with file, row and column what it does not know
 bound by its NAME (`client._bind("s_order-customer")`), since ABAP's `_bind( )`
 finds it by reference; what only an asynchronous framework call can produce -
 an event's wire, `view.stringify()` - is resolved after `main( )`, so embed
-what the client returns as it is; `client.get_app( id )` can be written, not
-read. [`plugin/README.md`](plugin/README.md) has the table, and the rendering
+what the client returns as it is; `get_app( id )` and `app_state_get_href( )`
+are awaited. [`plugin/README.md`](plugin/README.md) has the table, and the rendering
 and escaping of a view are upstream's, byte for byte.
 
 **The user exit** — the CSP, the security headers, the UI5 bootstrap URL, the

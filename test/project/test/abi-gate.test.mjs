@@ -304,16 +304,6 @@ test("z2ui5_if_client's METHODS carry what the client reads its signatures from 
   assert.deepEqual(required("NEST_VIEW_DISPLAY").sort(), ["ID", "METHOD_INSERT", "VAL"]);
 });
 
-test("the drafts pruning must keep are a public table on the app container - where the runtime prunes", (t) => {
-  // lib/app/before.js takes back the mark its up-front app_state_get_href( )
-  // leaves there (client->mo_action->mo_app->mt_draft_keep) - drafts.test.mjs
-  // holds what that is for; this holds the name
-  const a = abap.Classes["Z2UI5_CL_UI5_APP_CONT"].ATTRIBUTES.MT_DRAFT_KEEP;
-  if (!abap.Classes["Z2UI5_IF_UI5_DRAFT_STORE"].METHODS.PRUNE_CHAIN) return t.skip("no prune_chain( ) in this runtime");
-  assert.equal(a?.visibility, "U", "z2ui5_cl_ui5_app_cont->mt_draft_keep is public");
-  assert.equal(typeof a.type().array, "function", "a table");
-});
-
 test("the CDS draft store implements every method the runtime's interface declares", () => {
   // the framework calls the store through the interface, and a method it
   // adds - prune_chain( ) and touch( ) came with 1.151.0 - is a TypeError in

@@ -163,14 +163,19 @@ What is JavaScript's own, and why:
   before it runs and the rest after it: what `_event( )`, a `_bind( )` with
   options, and `follow_up_action( )` in a view attribute return is a
   placeholder that becomes the wire after `main( )` - embed it as it is. An
-  `async main` works as well, for an app that does I/O.
+  `async main` works as well, for an app that does I/O. A call made after
+  `main( )` that fails - a name `nav_app_call( )` does not know, a row
+  `_bind( )` does not find - names the line of `main( )` that made it.
 - **`client.get_start_param( name )`** answers the framework's own lookup -
   the URL query, the launchpad's startupParameters, the intent's query - for
   every name those three carry, asked before `main( )` runs.
-- **`client.get_app( id )`** answers the app behind a draft id as a handle
-  whose fields can be written - `app.backend_event = "…"`, then
-  `client.nav_app_leave(app)` - but not read: it is loaded after `main( )`.
-  Reading the other app is `client.get_app_prev( )`, as plain values.
+- **Two answers are asynchronous: `await client.get_app( id )` and
+  `await client.app_state_get_href( )`.** The first reads the app behind a
+  draft id from the draft store - its fields read as plain values and can be
+  written, `app.backend_event = "…"`, then `client.nav_app_leave(app)`. The
+  second has the framework mark the draft the link names as one to keep.
+  Without the `await` either one throws and says so, rather than leave
+  `[object Promise]` in a field. `main( )` is `async` for them.
 - **`client.nav_app_call( app, fields )`** presets the called app's fields,
   what an ABAP app does between `NEW` and `nav_app_call( )`.
 - `client.set_session_stateful( )` is not supported and throws.
