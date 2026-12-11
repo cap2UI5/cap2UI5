@@ -53,3 +53,18 @@ test("the packages are versioned in lockstep - release.yml publishes them under 
   assert.equal(require("@cap2ui5/abap2js/package.json").version, plugin);
   assert.equal(require("@cap2ui5/agent/package.json").version, plugin);
 });
+
+test("the plugin serves the workspace's runtime/, not a copy npm nested under it", () => {
+  // The plugin pins an exact @abap2ui5/node-runtime. A runtime/ assembled
+  // from another version - upstream's main, scripts/assemble-runtime.sh -
+  // does not satisfy the pin, and npm then installs the pinned one from the
+  // registry under plugin/node_modules: every test would run against that,
+  // whatever runtime/ holds. CI aligns the pin first (ci.yml); locally,
+  // npm pkg set "dependencies.@abap2ui5/node-runtime=<runtime/'s version>" -w plugin.
+  const fs = require("node:fs");
+  const served = require.resolve("@abap2ui5/node-runtime/package.json",
+    { paths: [path.dirname(require.resolve("@cap2ui5/cds-plugin/package.json"))] });
+  const workspace = path.join(TEST_PROJECT, "..", "..", "runtime", "package.json");
+  assert.equal(fs.realpathSync(served), fs.realpathSync(workspace),
+    `the plugin resolves ${require(served).version} at ${served}, not runtime/'s ${require(workspace).version}`);
+});
