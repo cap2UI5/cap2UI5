@@ -117,18 +117,14 @@ test("the framework's 500 does not reflect the client's url",
     assert.ok(!r.text.includes(EVIL), `the url is reflected:\n${r.text.slice(0, 600)}`);
   });
 
-// An event on a draft that does not exist. Up to abap2UI5 1.151.0 the
-// framework answers it with the same 500 dump; from its next release on with
-// 410 and a fixed text the frontend answers with "session expired"
-// (z2ui5_cl_ui5_http_handler=>_error_response). Told apart by the answer,
-// not the version: a build of upstream's main is numbered as the release
-// before it. Either way the url is not in it.
-test("a draft that does not exist is the framework's 500 or its 410 - and the url is not in either", async () => {
+// An event on a draft that does not exist. From abap2UI5 1.152.0 on the
+// framework answers it with 410 and a fixed text the frontend answers with
+// "session expired" (z2ui5_cl_ui5_http_handler=>_error_response) - before,
+// with the 500 dump. The url is not in it.
+test("a draft that does not exist is the framework's 410 - and the url is not in it", async () => {
   const r = await roundtrip({ ID: "NO_SUCH_DRAFT", EVENT: "GO", SEARCH: `?x=${EVIL}` });
-  assert.ok([500, 410].includes(r.status), `${r.status}: ${r.text.slice(0, 300)}`);
-  if (r.status === 410) {
-    assert.match(r.text, /^NO_DRAFT_ENTRY_OF_PREVIOUS_REQUEST_FOUND - the session expired/);
-  }
+  assert.equal(r.status, 410, r.text.slice(0, 300));
+  assert.match(r.text, /^NO_DRAFT_ENTRY_OF_PREVIOUS_REQUEST_FOUND - the session expired/);
   assert.match(r.headers.get("content-type"), /^text\/plain/i);
   assert.ok(!r.text.includes(EVIL), `the url is reflected:\n${r.text.slice(0, 600)}`);
 });

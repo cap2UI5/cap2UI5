@@ -30,7 +30,7 @@ test("through a service, the service's @requires decides - for the user of the r
   assert.equal(admin[0], "MESSAGE_TOAST");
   assert.match(admin[2], /^\d+ through the service$/);
   assert.deepEqual((await click("bob", "SERVICE")).slice(0, 3),
-    ["MESSAGE_BOX", "show", "You are not allowed to read the books"]);
+    ["MESSAGE_BOX", "information", "You are not allowed to read the books"]);
 });
 
 test("straight from the database, no service is asked: whoever may open the app reads the table", async () => {

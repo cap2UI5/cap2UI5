@@ -106,6 +106,8 @@ test("a name the client no longer answers to throws an error that names the repl
     // z2ui5_if_client's own no-op, which left the interface with abap2UI5
     // 1.151.0 - and so left the client: a call fails as it fails to compile in ABAP
     view_model_update: /view_model_update is not a function/,
+    // the wired twin of follow_up_action( ), gone with abap2UI5 1.152.0
+    _event_client: /_event_client is not a function/,
     // the windowed table, which upstream removed after 1.152.0 (abap2UI5#3160):
     // gone from the client on every runtime, the pinned one that still
     // declares it included - see NOT_WIRED below
@@ -132,7 +134,7 @@ test("the client is z2ui5_if_client by name: every method and constant of it, an
   // THE ONE EXCEPTION, in the direction "a method of the interface the client
   // lacks": window_bind_tab( ). abap2UI5 removed the windowed table from its
   // main after 1.152.0 (abap2UI5#3160), and the client stopped offering it
-  // then - while the runtime the plugin pins, 1.151.0, still declares it.
+  // then - while the runtime the plugin pins, 1.152.0, still declares it.
   // The suite runs on that runtime and on one built from upstream's main
   // (ci.yml), so the name is taken out of what the interface declares where
   // it is declared, and nothing is taken out where it is not.

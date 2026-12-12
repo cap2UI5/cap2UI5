@@ -10,6 +10,25 @@ starts with 0, a minor release may break the API.
 
 ### Changed
 
+- **It hosts `@abap2ui5/node-runtime` 1.152.0 (abap2UI5 1.152.0)** - 0.8.0
+  hosted 1.151.0. What an app sees:
+  - **Breaking: `client._event_client( )` is gone**, as it is from
+    `z2ui5_if_client`. `follow_up_action( )` in a view attribute is the same
+    handler: `client.follow_up_action({ val, view, t_arg })`. abap2js
+    refuses `client->_event_client( )` the same way, because the interface
+    no longer has it.
+  - `message_box_display( )` without a type shows UI5's information box: the
+    action on the wire is `["MESSAGE_BOX", "information", text]`, not
+    `"show"`. Pass `type` for another kind of box.
+  - A roundtrip on a draft that does not exist, has expired or is someone
+    else's is answered with `410` (`NO_DRAFT_ENTRY_OF_PREVIOUS_REQUEST_FOUND -
+    the session expired: ...`) instead of a `500` with the exception, and
+    the browser shows "Session expired - restart the app". Another user's
+    draft gets the same answer as one that does not exist.
+  - The rest of abap2UI5 1.152.0 comes with it, among it binding of
+    SORTED/HASHED tables, READ-ONLY attributes no longer written from the
+    browser, and the frontend's error handling (see abap2UI5's changelog).
+
 - **A roundtrip is one transaction of the project's database.** The draft
   and every row the app wrote through `cds.ql` commit together, and the
   browser is answered only once they have: a roundtrip that fails - an app
@@ -23,7 +42,7 @@ starts with 0, a minor release may break the API.
   queries, an `async main( )` and the exit hooks run outside the framework's
   one turn, so another user's roundtrip runs meanwhile instead of queueing
   behind a slow query. On SQLite roundtrips still take turns - each is a
-  transaction, and SQLite has one connection. With 1.151.0 nothing changes.
+  transaction, and SQLite has one connection. With 1.152.0 nothing changes.
   After an `await` in `main( )`, `client.raw` goes back into the framework in
   the roundtrip's own state; called once the roundtrip is answered, it
   throws instead of touching another user's. The log's warning now names a
@@ -49,7 +68,7 @@ starts with 0, a minor release may break the API.
   and the exit, their attributes, the signatures the client reads, the typed
   references. The transpiler's class format is the runtime's to keep, tested
   there against what the transpiler emits; `lib/abi.js` has the same
-  functions for 1.151.0. An app's attributes are the class's, read once when
+  functions for 1.152.0 and before. An app's attributes are the class's, read once when
   it is defined - an instance with other fields than the first is refused,
   where before the last instance built rewrote them for every other one.
 
@@ -62,6 +81,14 @@ starts with 0, a minor release may break the API.
   test). The README said both only from reading the code.
 
 ### Fixed
+
+- **A `t.ref( )` field failed with "Casting failed, types not compatible"**
+  on a runtime built with `@abaplint/runtime` 2.15 (abap2UI5's `main` after
+  1.152.0). That version tells `TYPE REF TO data` apart by a `generic` flag
+  and checks `?=` against the type of every other reference. The plugin made
+  its references without the flag, so they read as `REF TO c`. They are now
+  made as the transpiler declares them (`lib/abi.js` `genericDataRef( )`),
+  and `abi-gate.test.mjs` compares them with a transpiled `REF TO data`.
 
 - **A draft written again under its id failed on PostgreSQL** with
   "current transaction is aborted". The store inserted first and, on a key
@@ -79,7 +106,7 @@ starts with 0, a minor release may break the API.
   windowed table from its `main` after 1.152.0 (`window_bind_tab( )`,
   `ty_s_window_request`, `cs_window_reason`, the frontend's `/__WINDOW` and
   its request event), and the client follows the interface - ahead of the
-  runtime this version pins, 1.151.0, which still declares the method: a
+  runtime this version pins, 1.152.0, which still declares the method: a
   call fails as a call to any name the client does not have. Page in the
   app instead: bind the rows the screen shows with `_bind( )` and read the
   next page on an ordinary event. `client.cs_window_reason` is still read

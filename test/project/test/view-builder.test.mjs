@@ -105,7 +105,7 @@ test("the event of a builder view comes back to the app", async () => {
   const start = await post(s.url, { app: "ZCL_JS_BUILDER", user: "alice" });
   const go = await post(s.url, { app: "ZCL_JS_BUILDER", id: start.json.S_FRONT.ID, event: "GO",
     model: { NAME: "Ada" }, user: "alice" });
-  assert.deepEqual(action(go)?.slice(0, 3), ["MESSAGE_BOX", "show", "Hello Ada"]);
+  assert.deepEqual(action(go)?.slice(0, 3), ["MESSAGE_BOX", "information", "Hello Ada"]);
 });
 
 test("popup_display( ) and nest_view_display( ) take a builder, or its stringify( ), too", async () => {

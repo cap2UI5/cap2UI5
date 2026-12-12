@@ -4,7 +4,7 @@
 // project's exit hooks - does not hold every other user's roundtrip. fn gets
 // within( g ) to call the framework in between, in its own roundtrip's state.
 //
-// A runtime without it (1.151.0 and before) keeps the turn for the whole
+// A runtime without it (1.152.0 and before) keeps the turn for the whole
 // roundtrip, as it always did: fn just runs, and within( g ) is g.
 const keep = (fn) => Promise.resolve().then(() => fn((g) => Promise.resolve().then(g)));
 let impl = keep;
