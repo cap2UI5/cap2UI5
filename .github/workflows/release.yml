@@ -154,9 +154,20 @@ jobs:
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' >> ~/.npmrc
           fi
           failed=0
+          plugin_missing=0               # the plugin was to go out in this run, and did not
           for dir in $PACKAGES; do
             NAME="$(node -p "require('./$dir/package.json').name")"
             VERSION="$(node -p "require('./$dir/package.json').version")"
+            # abap2js and agent only go out against a plugin their peer range
+            # meets: the plugin this run failed to publish may be the only one
+            if [ "$dir" != plugin ] && [ "$plugin_missing" = 1 ]; then
+              RANGE="$(node -p "require('./$dir/package.json').peerDependencies['@cap2ui5/cds-plugin']")"
+              if [ -z "$(npm view "@cap2ui5/cds-plugin@$RANGE" version 2>/dev/null)" ]; then
+                echo "::error::$NAME@$VERSION was NOT published: it needs @cap2ui5/cds-plugin $RANGE, and the plugin this run was to publish did not go out"
+                failed=1
+                continue
+              fi
+            fi
             if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
               echo "$NAME@$VERSION is already on the registry - nothing to do"
               continue
@@ -179,8 +190,10 @@ jobs:
             if npm view "$NAME" version >/dev/null 2>&1; then
               echo "::error::$NAME is on the registry, but publishing $VERSION failed - see the npm output above (the Trusted Publisher not pointing at this repository and release.yml?)"
               failed=1
+              [ "$dir" = plugin ] && plugin_missing=1
               continue
             fi
+            [ "$dir" = plugin ] && plugin_missing=1
             echo "::warning::$NAME@$VERSION was NOT published: the package does not exist on the registry yet, and trusted publishing can only be configured for one that does. Bootstrap it once by hand (the header of this workflow), then every tag publishes here."
           done
           exit "$failed"

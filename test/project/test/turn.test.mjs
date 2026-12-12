@@ -9,11 +9,10 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { action, post, serve } from "./server.mjs";
+import { SQLITE, action, logged, post, serve } from "./server.mjs";
 
 const require = createRequire(import.meta.url);
 const { givesTurn } = require("@cap2ui5/cds-plugin/lib/turn");
-const SQLITE = (process.env.CDS_REQUIRES_DB_KIND ?? "sqlite") === "sqlite";
 
 const s = serve();
 
@@ -29,7 +28,7 @@ test("while one main( ) awaits, another user's roundtrip is answered", async (t)
   const slow = await start("ZCL_JS_SLOW", "alice");
   const hello = await start("ZCL_JS_HELLO", "bob");
   const waiting = post(s.url, { app: "ZCL_JS_SLOW", id: slow, event: "WAIT", model: { MS: 1500 }, user: "alice" });
-  await new Promise((r) => setTimeout(r, 100));          // alice's main( ) is waiting
+  await logged(s, /main\( \) waits 1500 ms/);              // alice's main( ) is waiting
   const t0 = Date.now();
   const bob = await post(s.url, { app: "ZCL_JS_HELLO", id: hello, event: "GO", model: { NAME: "bob" }, user: "bob" });
   assert.equal(bob.status, 200, bob.text.slice(0, 300));

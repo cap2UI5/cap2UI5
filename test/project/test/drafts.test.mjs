@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import cds from "@sap/cds";
-import { post, serve } from "./server.mjs";
+import { SQLITE, post, serve } from "./server.mjs";
 
 const require = createRequire(import.meta.url);
 const { ZCL_CDS_DRAFT_STORE } = require("@cap2ui5/cds-plugin/lib/draft-store.js");
@@ -66,6 +66,14 @@ test("count_entries counts the caller's drafts and count_entries_total all of th
   }
 });
 
+test("purgeDrafts( ) runs on the project's database - a cutoff no row reaches deletes nothing", async () => {
+  // cleanup( ) swallows a failed purge, so a DELETE the database refuses
+  // would not show in any app start; this calls it directly, and with a
+  // cutoff in 1970 it touches no row of the files running beside this one
+  await cds.connect.to("db");
+  assert.equal(await purgeDrafts({ hours: 1, now: new Date(3600 * 1000) }), 0);
+});
+
 test("cleanup( ) runs when an app starts, not on the roundtrips of its events", async () => {
   const proto = ZCL_CDS_DRAFT_STORE.prototype;
   const cleanup = proto.z2ui5_if_ui5_draft_store$cleanup;
@@ -89,17 +97,21 @@ test("cleanup( ) runs when an app starts, not on the roundtrips of its events", 
 // The framework cleans up when somebody opens an app, and only then. A
 // project that wants the expired drafts gone on a schedule runs the same
 // DELETE from a job of its own.
-test("purgeDrafts( ) deletes the expired drafts, of every user, and answers how many", async () => {
+// On SQLite only: on PostgreSQL every test file shares the database, and an app
+// start in any of them runs the framework's cleanup( ) - the same DELETE, on
+// the expiry - which can take the rows planted here before the purge counts
+// them. The next test runs the DELETE on every database.
+test("purgeDrafts( ) deletes the expired drafts, of every user, and answers how many",
+  { skip: !SQLITE && "PostgreSQL: the database is shared with app starts that clean up the same rows" }, async () => {
   await cds.connect.to("db");
   const run = randomUUID().slice(0, 8);
   const { Drafts } = cds.entities("cap2ui5");
   const ago = (hours) => new Date(Date.now() - hours * 3600 * 1000).toISOString();
   const left = async () => (await cds.run(cds.ql.SELECT.from(Drafts).columns("id")
     .where({ owner: { in: [`ann-${run}`, `ben-${run}`] } }))).map((r) => r.id.slice(8)).sort();
-  // The purge deletes every user's expired drafts, and the database is
-  // shared with the files running beside this one (exit.test.mjs writes a
-  // 6-hour-old draft). So the rows here are a thousand hours old and the
-  // purge counts back from then - `now` - which no other file's rows reach.
+  // The purge deletes every user's expired drafts. So the rows here are a
+  // thousand hours old and the purge counts back from then - `now` - which no
+  // other row of this file reaches.
   const then = new Date(Date.now() - 1000 * 3600 * 1000);
   const before = (hours) => ago(1000 + hours);
   await cds.run(cds.ql.INSERT.into(Drafts).entries([
@@ -123,13 +135,12 @@ test("purgeDrafts( ) deletes the expired drafts, of every user, and answers how 
   }
 });
 
-test("prune_chain( ) keeps a chain of drafts short: two rows per app session, however many clicks", async (t) => {
+test("prune_chain( ) keeps a chain of drafts short: two rows per app session, however many clicks", async () => {
   // z2ui5_if_ui5_draft_store=>prune_chain, in the interface from abap2UI5
   // 1.151.0 on: the framework calls it after every save, and the store
   // deletes the one draft that fell out of the window - 2 by default
   // (the user exit's draft_keep_per_chain). Without it every click left a
   // row, a whole app state, until the expiry.
-  if (!abap.Classes["Z2UI5_IF_UI5_DRAFT_STORE"].METHODS.PRUNE_CHAIN) return t.skip("no prune_chain( ) in this runtime's interface");
   await cds.connect.to("db");
   const { Drafts } = cds.entities("cap2ui5");
   const user = "erin";                                  // nobody else's drafts in the count
@@ -151,11 +162,10 @@ test("prune_chain( ) keeps a chain of drafts short: two rows per app session, ho
   assert.equal(next.status, 200);
 });
 
-test("a draft an app handed out a link to is kept: app_state_get_href( ) protects it from the pruning", async (t) => {
+test("a draft an app handed out a link to is kept: app_state_get_href( ) protects it from the pruning", async () => {
   // the other half of the test above. The link names this roundtrip's draft
   // and outlives the session, so the framework marks it (mt_draft_keep) when
   // the app asks for the link - and only then
-  if (!abap.Classes["Z2UI5_IF_UI5_DRAFT_STORE"].METHODS.PRUNE_CHAIN) return t.skip("no prune_chain( ) in this runtime's interface");
   await cds.connect.to("db");
   const { Drafts } = cds.entities("cap2ui5");
   const user = "frank";

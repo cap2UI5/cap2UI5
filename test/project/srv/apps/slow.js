@@ -16,6 +16,9 @@ defineApp("ZCL_JS_SLOW", class {
       return;
     }
     if (client.check_on_event("WAIT")) {
+      // the tests wait for this line before they send the roundtrip that is
+      // to come in behind this one (server.mjs logged( ))
+      console.log(`[ZCL_JS_SLOW] main( ) waits ${this.ms} ms`);
       await sleep(this.ms);
       client.message_toast_display(`waited ${this.ms}`);
     }

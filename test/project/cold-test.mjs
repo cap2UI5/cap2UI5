@@ -76,4 +76,5 @@ const js = await run("ZCL_JS_HELLO", "Hello Ada");                        // sub
 const nav = await navStack();
 
 console.log(`\nVERDICT  control=${ctl ? "ok" : "BROKEN"}  js-app-cold-restart=${js}  nav-stack-cold-restart=${nav}`);
-process.exit(0);
+// ci.yml runs this as a gate: lost state fails it
+process.exit(ctl && js && nav ? 0 : 1);

@@ -81,6 +81,8 @@ const STORE_METHODS = {           // z2ui5_if_ui5_draft_store, implemented by dr
   COUNT_ENTRIES: ["RESULT"],
   COUNT_ENTRIES_TOTAL: ["RESULT"],
   CLEANUP: [],
+  PRUNE_CHAIN: ["DRAFT", "KEEP", "T_PROTECT"],    // from abap2UI5 1.151.0 on
+  TOUCH: ["ID"],
 };
 // z2ui5_cl_ui5_view_builder, which view-builder replays an app's chain against
 const BUILDER_METHODS = {

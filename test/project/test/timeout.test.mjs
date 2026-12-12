@@ -14,11 +14,10 @@
 // A child process: the timeout is a setting only the environment can make.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { action, boot, post } from "./server.mjs";
+import { SQLITE, action, boot, logged, post } from "./server.mjs";
 
 const SLOW = "ZCL_JS_SLOW";
 const HELLO = "ZCL_JS_HELLO";
-const SQLITE = (process.env.CDS_REQUIRES_DB_KIND ?? "sqlite") === "sqlite";
 /** whether bob's roundtrip waits for alice's: the child's log says whether it gives the turn away */
 const serialized = () => SQLITE || !/give the framework to the next one/.test(s.out());
 let s;
@@ -35,6 +34,7 @@ test("a roundtrip that waited behind a slow main( ) is answered - and the log na
   const slow = await start(SLOW, "alice");
   const hello = await start(HELLO, "bob");
   const waiting = post(s.url, { app: SLOW, id: slow, event: "WAIT", model: { MS: 1200 }, user: "alice" });
+  await logged(s, /main\( \) waits 1200 ms/);                // alice is inside main( ) - bob comes in behind
   const t0 = Date.now();
   const behind = await post(s.url, { app: HELLO, id: hello, event: "GO", model: { NAME: "bob" }, user: "bob" });
   assert.equal(behind.status, 200, behind.text.slice(0, 300));
