@@ -66,7 +66,9 @@ test("a row written by a cap2UI5 app is there for the OData client, and the othe
   const mine = `written-by-odata-${Date.now()}`;
   const post_ = await odata("/Books", {
     user: "alice", method: "POST",
-    body: { ID: 90000 + (Date.now() % 1000), title: mine, author: "odata", stock: 1, price: 2 },
+    // unique per millisecond: on PostgreSQL the rows of earlier runs are still there, and
+    // 90000 + (Date.now() % 1000) met one of them sooner or later
+    body: { ID: 1000000 + (Date.now() % 1000000000), title: mine, author: "odata", stock: 1, price: 2 },
   });
   assert.ok(post_.ok, `OData insert failed: ${post_.status} ${(await post_.text()).slice(0, 200)}`);
 
