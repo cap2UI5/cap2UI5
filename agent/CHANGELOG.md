@@ -15,6 +15,19 @@ version starts with 0, a minor release may break the API.
   where it said `>=0.8.0`, which let npm pair it with a plugin minor that
   may break it.
 
+### Fixed
+
+- **An app that says `agent: false` could be operated once another app
+  navigated into it.** Whether an agent may reach an app was checked when it
+  started a session; on the screens after that only the event rules applied,
+  and an app with `agent: false` has none, so every event was allowed. Such
+  an app now forbids every event on its screen, whichever app the session
+  started with, and a session whose draft holds its screen is not restored.
+- **A refused value reached `cap2ui5.AgentLog`.** The values an agent enters
+  are never stored, but the refusal of one - "holds a number - "..." is
+  none" - quotes it, and the refusal went into the log as it was. The agent
+  is still told the value; the log keeps `<value>` in its place.
+
 ### Added
 
 - The package. The agent endpoint, its audit log `cap2ui5.AgentLog` and

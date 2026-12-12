@@ -50,7 +50,7 @@ const cds = require("@sap/cds");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { AsyncLocalStorage } = require("node:async_hooks");
-const { reachable, reachableApps, classify } = require("./policy");
+const { reachable, reachableApps, classify, declared, appClass } = require("./policy");
 const audit = require("./audit");
 
 const LOG = cds.log("cap2ui5");
@@ -300,6 +300,10 @@ function createAgent({ agent, roundtrip }) {
     if (!draft) throw new Refusal(`session '${id}' has expired - its draft is gone; app_start ${row.appStart || row.app} again`);
     const may = reachable(row.appStart || row.app, agent);
     if (!may.ok) throw new Refusal(`session '${id}' cannot be restored: ${may.reason}`);
+    // the screen the draft holds may be an app the start app navigated into
+    if (declared(appClass(row.app)) === false) {
+      throw new Refusal(`session '${id}' cannot be restored: ${String(row.app).toUpperCase()} says agents may never operate it (defineApp option agent: false)`);
+    }
     const restored = await call.run({ ...call.getStore(), route: { APP: row.app, DRAFT: id } },
       () => u.client.start(row.app, { maxRows }));
     remember(u, restored, row.appStart || row.app);
@@ -422,6 +426,29 @@ function createAgent({ agent, roundtrip }) {
   }
 
   /**
+   * A refusal's text as the log keeps it: the values the agent entered are
+   * never stored (index.cds), but the client's refusal of a value quotes it -
+   * `holds a number - "DE89 3704 ..." is none` - so each value is blanked out
+   * of the text, as the client quotes it: JSON, or a key in single quotes.
+   *
+   * @param {string} message the refusal, as the agent is told it
+   * @param {unknown} values the call's `values`
+   */
+  function unquoted(message, values) {
+    if (!values || typeof values !== "object") return message;
+    let out = String(message);
+    const each = Object.values(values).flatMap((v) => (Array.isArray(v) ? [v, ...v] : [v]));
+    for (const v of each) {
+      let json;
+      try { json = JSON.stringify(v); } catch { continue; }
+      for (const quoted of new Set([json, json?.slice(0, 80), `'${String(v)}'`])) {
+        if (quoted && quoted.length > 2) out = out.split(quoted).join("<value>");
+      }
+    }
+    return out;
+  }
+
+  /**
    * One tools/call: { content, isError? } - a refusal is a result with
    * isError, never a protocol error, as MCP asks. Audited either way.
    *
@@ -444,7 +471,7 @@ function createAgent({ agent, roundtrip }) {
         return { content: [{ type: "text", text: JSON.stringify(answer) }] };
       } catch (e) {
         if (e instanceof Refusal || e instanceof AgentError) {
-          await audit.write({ ...a, outcome: e.outcome ?? "refused", message: e.message });
+          await audit.write({ ...a, outcome: e.outcome ?? "refused", message: unquoted(e.message, args?.values) });
           return { content: [{ type: "text", text: e.message }], isError: true };
         }
         const ref = cds.context?.id ?? "-";

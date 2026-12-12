@@ -6,7 +6,7 @@
 // is read by more people than the screen was.
 //
 // The log is also what a session is restored from after a restart
-// (lib/agent/index.js): a session can only come back for the user whose agent
+// (lib/index.js): a session can only come back for the user whose agent
 // reached it - reached( ) reads the owner's rows and nobody else's.
 //
 // RETENTION: a row older than cds.requires.cap2ui5.agent.retention days (90

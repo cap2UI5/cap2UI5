@@ -337,3 +337,15 @@ test("every call is in cap2ui5.AgentLog, as the user - the fields an agent fille
   assert.ok(rows.every((r) => r.userAgent), "the client is recorded");
   assert.ok(!JSON.stringify(rows).includes("Secret-Raven"), "a value an agent entered is in the log");
 });
+
+test("a refused value is not in cap2ui5.AgentLog either - the refusal quotes it to the agent, the log does not", async () => {
+  await cds.connect.to("db");
+  await cds.run(DELETE.from("cap2ui5.AgentLog").where({ owner: "carol" }));
+  const start = await snapshot("app_start", { app: "ZCL_JS_BOOKS" }, "carol");
+  const text = await refusal("app_act", { session: start.session, values: { SEARCH: { iban: "DE89-Secret-Raven" } } }, "carol");
+  assert.match(text, /takes a single value, not .*DE89-Secret-Raven/, "the agent is told what was wrong");
+  const rows = await cds.run(SELECT.from("cap2ui5.AgentLog").where({ owner: "carol", tool: "app_act" }));
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].message, /takes a single value, not <value>/);
+  assert.ok(!JSON.stringify(rows).includes("Secret-Raven"), `the refused value is in the log: ${rows[0].message}`);
+});

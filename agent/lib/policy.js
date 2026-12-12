@@ -222,7 +222,9 @@ function reachableApps(conf) {
  * How an event is classified: { policy, source }. The app on the screen
  * speaks for itself; the settings speak for the app on the screen AND for the
  * app the session was started with, which brought the user there - so a
- * framework popup an app calls is covered by the rules for that app.
+ * framework popup an app calls is covered by the rules for that app. An app
+ * that says `agent: false` forbids every event, also where an app an agent
+ * may start navigated into it: no setting overrides that "never".
  */
 function classify({ app, start, event }, conf) {
   let result = { policy: "allowed", source: "default" };
@@ -230,6 +232,9 @@ function classify({ app, start, event }, conf) {
     if (RANK[policy] > RANK[result.policy]) result = { policy, source };
   };
   const own = declared(appClass(app));
+  if (own === false) {
+    return { policy: "forbidden", source: `the app ${String(app).toUpperCase()} says agents may never operate it (agent: false)` };
+  }
   const rule = own ? own.events.find((r) => r.re.test(event)) : null;
   if (rule) stricter(rule.policy, `the app ${String(app).toUpperCase()} classifies it ${rule.policy}`);
   for (const policy of ["confirm", "forbidden"]) {

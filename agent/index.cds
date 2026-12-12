@@ -8,7 +8,10 @@ namespace cap2ui5;
  * its own @restrict (for instance `where: 'owner = $user'`).
  *
  * The VALUES an agent entered are never stored - only which fields it filled
- * (`fields`) - so a password or an IBAN does not end up in the log.
+ * (`fields`) - so a password or an IBAN does not end up in the log; a refusal
+ * that quotes a value is stored with the value blanked out. The event
+ * arguments are stored (`args`): an app whose event carries what the user
+ * typed puts that in the log.
  */
 entity AgentLog {
   key ID         : UUID;
