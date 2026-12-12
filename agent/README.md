@@ -91,8 +91,10 @@ key - an action an app or the settings classify `confirm` or `forbidden`
 carries `"policy"`, as in the ABAP addon. `values` address a field by id,
 model path or name, a table cell as `"<table>/<row>/<COLUMN>"`; `event` is an
 event name or an action id; values without an event stay pending, as typing
-does in the browser. Every refusal is a tool result with `isError` and a
-sentence naming what is allowed, and a refused act sends nothing.
+does in the browser. Every refusal of a call to a tool is a tool result with
+`isError` and a sentence naming what is allowed, and a refused act sends
+nothing; a tool that does not exist, or `arguments` that are no object, is a
+JSON-RPC error (`-32602`), as MCP has it.
 
 ### Security model
 

@@ -134,7 +134,9 @@ export interface Client<App = Record<string, unknown>> extends ClientConstants {
    * `nav_app_leave( )` or `nav_app_call( )` as an app.
    */
   get_app(id: string): Promise<Record<string, any>>;
-  get_app(params: { id?: string }): Promise<Record<string, any>>;
+  get_app(params: { id: string }): Promise<Record<string, any>>;
+  /** Without an id - `get_app( { } )`, an id of "" - the running app itself, as get_app( ). */
+  get_app(params: { id?: undefined }): App;
   /** The absolute link to this app's current state - `await` it: the framework marks the draft it names as one to keep. */
   app_state_get_href(): Promise<string>;
 

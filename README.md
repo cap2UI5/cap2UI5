@@ -159,6 +159,9 @@ array, a cycle) is reported by its path and left out; the app runs without it. A
   take before its roundtrip is given up with a 504; `0` or `false` is no
   limit. Roundtrips run one at a time per process, so a `main( )` that waits
   holds everybody else's
+- `max_values` (default `50000`): how many values one roundtrip may carry;
+  more is answered `413` before the framework parses it, whose parser blocks
+  the process. `0` or `false` is no limit
 - `agent` (default off): the MCP endpoint for AI agents - the package
   `@cap2ui5/agent` ([agent/README.md](agent/README.md))
 
@@ -189,7 +192,7 @@ examples/bookshop/   a CAP project using it: a plain CAP service and four apps -
 test/project/        the CAP project the test suite runs in: fixture apps, test/*.test.mjs
 runtime/             @abap2ui5/node-runtime: only package.json + README are here, see runtime/README.md
 scripts/             assemble-runtime.sh - fills runtime/ from an upstream build or the package
-docs/adr/            the decisions, with the measurements that made them (ADR-001 to -009)
+docs/adr/            the decisions, with the measurements that made them (ADR-001 to -009; there is no ADR-005)
 ```
 
 ```bash
@@ -222,7 +225,7 @@ npm start                                      # http://localhost:4004/rest/root
 | **A guest, not a host** | a plain CAP OData service runs beside the apps on the same entities: one authorization for both doors, rows written by an app are there for the OData client and back, and `cap2ui5.Drafts` is not reachable through it (`coexistence.test.mjs`) |
 | Restart mid-navigation | A is killed **inside a called app**; B, which never built the stack, unwinds it and carries the picked value home — the whole app stack is in the draft, not in memory |
 | Concurrency | three users interleaved in one process, every answer to its owner |
-| Navigation | `navTo` / `navBack` carrying a result, popups and nested views — on the wire and in the browser |
+| Navigation | `nav_app_call` / `nav_app_leave` carrying a result, popups and nested views — on the wire and in the browser |
 | **As published** | the plugin, the runtime, abap2js and the agent packed, installed into a CAP project that has never heard of this repository, and driven through a roundtrip - the plugin found as a cds-plugin from `node_modules`, `index.cds` in the project's model, the runtime the plugin pins, the type declarations and changelog in the package, 401 for an anonymous caller (`scripts/consumer-test.mjs`) |
 | **Protocol conformance** | abap2UI5/protocol's backend suite, run by its own runner against this checkout's packages with the protocol's conformance apps: 89 checks passed, 0 failed, 1 SHOULD warning (`error.details`, the deliberately bare body of an app's exception) at profile `ui5` (`scripts/conformance.mjs`, the CI job `conformance`) |
 | CAP versions | the suite and the consumer test on `@sap/cds` 9 and 10, Node 22 and 24 (the CI matrix) |

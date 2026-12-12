@@ -22,6 +22,10 @@ version starts with 0, a minor release may break the API.
   `_event("@WIPE")` was sent to the backend under a `forbidden: ["*"]`, and
   in an app that says `agent: false`. Only the client's three actions
   (`@CLOSE_POPUP`, `@CLOSE_POPOVER`, `@BINDING_CALL`) skip it now.
+- `purgeAgentLog( )` without `cap2ui5.AgentLog` in the model blamed
+  `cds.requires.cap2ui5: false`, which does not remove it; it names the
+  package's own model entry now. The README and ADR-009 say which switch
+  removes which table.
 - The README says what the policy restrains: the agent through this
   endpoint. An agent that holds the user's credential and another HTTP tool
   can post the roundtrip route itself; the README says how to give it a

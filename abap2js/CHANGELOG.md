@@ -79,6 +79,8 @@ as ABAP does - or refuses:
 - `numofchar( )` does not count trailing blanks.
 - A text function converts a number argument to text, as ABAP does:
   `strlen( lv_int )` was `undefined`.
+- `index.d.ts` declares `library( )` and the `library` option, which the
+  package exports and `abap2js( )` reads.
 - A builtin on a number literal (`strlen( 42 )`) wrote `42.length`, a syntax
   error in the module.
 - `cap2ui5 abap2js` writes a namespaced class (`/ABC/CL_X`) as abapGit names
