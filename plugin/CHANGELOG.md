@@ -104,6 +104,46 @@ starts with 0, a minor release may break the API.
 - `purgeDrafts( )` from a scheduled job asks the user exit for the expiry in
   the framework's turn: outside a roundtrip, the exit's context was whichever
   request was in the framework, or the last one.
+- **A body of hundreds of thousands of values held the whole process.** The
+  framework parses the model before any app runs, and its parser's time
+  grows faster than the count: 300,000 values in 600 KB blocked the event
+  loop - OData included - for 48 seconds. A roundtrip of more than
+  `max_values` (new setting, 50,000) is answered `413` before it reaches the
+  framework; the agent's roundtrips are counted too.
+- **A value a field cannot hold is refused, naming the field**, where it was
+  rounded, blanked or sent as something the frontend cannot read:
+  - `NaN` and `Infinity` into a number field - they reached the wire as
+    `NaN`, which is no JSON.
+  - A fraction into a field typed from an integer initial value
+    (`total = 0`): `19.99` read back as `20`, and a `cds.Decimal` as
+    PostgreSQL answers it, `"12.50"`, as `13`. Declare `t.float( )` or
+    `t.packed( )` for one.
+  - Into an abap_bool, anything but `true`/`false`, `"X"`/`" "` and `1`/`0`:
+    `" "` (abap_false) and `"false"` were `true`.
+  - `t.table( )` of a scalar, and two keys that differ only in case.
+- `""` into a `t.date( )` or `t.time( )` is the initial value, as `null` is -
+  it was eight blanks, which is not initial.
+- A `null` parameter of a client method is a parameter not given - a text
+  parameter carried it as `"null"`.
+- **What an app hands another app arrives as it was written:**
+  - `await client.get_app( id )`: an array or object read from it and
+    changed in place - `a.rows.push(…)`, `a.st.x = …` - was lost; only a
+    top-level assignment arrived.
+  - `nav_app_call( new App( ) )` ran the app's field initializers only for a
+    name or a class; a field written on the instance failed the roundtrip.
+    Both now work as by name, the written fields as presets.
+  - A structure preset into a transpiled ABAP app's attribute -
+    `nav_app_call( )`'s fields, a write to `get_app( )` - was copied by
+    position: `{ classname, url }` landed in `url` and `btn_text`. It goes
+    by component name.
+  - `nav_app_leave({ r_data: [] })` - a picker left with nothing selected -
+    and a list of scalars failed the roundtrip; they are a table of strings
+    (of integers, where every value is one).
+- **A user exit hook that throws refuses the request**, where the framework
+  defaults stood: the exit is where a project tightens the
+  Content-Security-Policy, the security headers and the CSRF gate.
+- A draft belongs to the user id exactly as CAP names it: an id with a
+  trailing blank continued the drafts of the id without.
 - `index.d.ts` knows what runtime 1.152.0 has: `message_box_display( )`'s
   `icon`, the events `cross_app_nav_get_links`, `set_app_full_width` and
   `stop_timer`, and `cs_window_reason`.

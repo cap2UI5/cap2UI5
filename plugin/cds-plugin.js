@@ -18,6 +18,7 @@ const { startupHints } = require("./lib/hints");
 const { config } = require("./lib/config");
 const { Answer } = require("./lib/answer");
 const { givesTurn, inFramework } = require("./lib/turn");
+const { overBudget } = require("./lib/budget");
 
 // One logger, as every CAP module and plugin has: plain `[cap2ui5] - ...` lines
 // in development, and in production the JSON records CAP writes for itself,
@@ -232,6 +233,13 @@ cds.on("bootstrap", (app) => {
     const user = cds.context?.user;
     const owner = user?.id ? `${cds.context?.tenant ?? ""}\u0000${user.id}` : "";
     const answer = new Answer();
+    // values, not only bytes (lib/budget.js) - here, so that the agent's
+    // roundtrips, which run this handler in process, are counted too
+    const over = overBudget(req.body, conf.maxValues);
+    if (over) {
+      inFlight--;
+      return res.status(413).type("text/plain").set("X-Content-Type-Options", "nosniff").send(over);
+    }
     try {
       await cds.tx(async () => {
         const host = await ready;

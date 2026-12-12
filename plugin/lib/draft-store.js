@@ -42,8 +42,9 @@ function notFound() {
  *  identity to bind a draft to here, so the roundtrip fails loudly instead. */
 const who = () => {
   const id = cds.context?.user?.id;
-  const s = id === undefined || id === null ? "anonymous" : String(id).trim();
-  if (!s) {
+  // the id as CAP has it, not trimmed: "alice " is not alice, and continued her drafts
+  const s = id === undefined || id === null ? "anonymous" : String(id);
+  if (!s.trim()) {
     throw new Error(
       "[cap2ui5] the authenticated user has no id - a draft cannot be bound to an owner",
     );

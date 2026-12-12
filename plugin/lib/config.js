@@ -12,6 +12,7 @@
 //     "body_parser": { "limit": "10mb" },            optional, see below
 //     "compression": false,                          gzip off - the runtime's compress( )
 //     "timeout": 60000,                              ms an async main( ) may take; 0 or false: no limit
+//     "max_values": 50000,                           values one roundtrip may carry; 0 or false: no limit
 //     "agent": true                                  the MCP endpoint - @cap2ui5/agent, off by default
 //   } } }
 //
@@ -34,10 +35,25 @@ const DEFAULT_LIMIT = "10mb";
  *  user and most proxies in front wait for an answer. */
 const DEFAULT_TIMEOUT = 60000;
 
+/** How many values - objects, arrays, scalars - one roundtrip may carry
+ *  (lib/budget.js). A model of a thousand rows of ten fields is 11,000; the
+ *  framework's parser takes about five seconds for 50,000, with the process
+ *  blocked. */
+const DEFAULT_MAX_VALUES = 50000;
+
+/** max_values, normalized: a count, or 0 - no limit. */
+function maxValuesOf(value) {
+  if (value === undefined || value === null) return DEFAULT_MAX_VALUES;
+  if (value === false || value === 0) return 0;
+  if (Number.isInteger(value) && value > 0) return value;
+  throw new Error("[cap2ui5] cds.requires.cap2ui5.max_values is the number of values one roundtrip may carry - " +
+    `0 or false for no limit - not ${JSON.stringify(value)}`);
+}
+
 /** The settings this plugin reads, and those CAP itself keeps in any
  *  cds.requires entry. Anything else is a misspelling - "timout", "limit"
  *  where body_parser.limit is meant - and fails the start: it would do nothing. */
-const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "agent"];
+const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "max_values", "agent"];
 const CAPS_OWN = ["model", "kind", "impl", "credentials", "vcap", "binding", "service"];
 
 function unknownKeys(conf) {
@@ -101,6 +117,8 @@ function config(env = cds.env) {
     // how long an async main( ) may hold the roundtrips behind it, in ms;
     // 0 - no limit (lib/app/timeout.js, within( ))
     timeout: timeoutOf(conf.timeout),
+    // how many values one roundtrip may carry (lib/budget.js); 0 - no limit
+    maxValues: maxValuesOf(conf.max_values),
     // the MCP endpoint agents operate apps through - null, the default, is
     // no route at all; anything else is @cap2ui5/agent's to read (its
     // lib/policy.js), and the start fails where that package is missing
@@ -108,4 +126,4 @@ function config(env = cds.env) {
   };
 }
 
-module.exports = { config, DEFAULT_LIMIT, DEFAULT_TIMEOUT };
+module.exports = { config, DEFAULT_LIMIT, DEFAULT_TIMEOUT, DEFAULT_MAX_VALUES };

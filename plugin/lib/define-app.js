@@ -123,6 +123,8 @@ function definedApps() {
 /** Marks a class defineApp( ) registered - a global symbol, so that a second
  *  copy of the plugin recognises the first one's apps. */
 const DEFINED = Symbol.for("cap2ui5.defineApp");
+/** Marks an instance whose constructor_( ) ran - lib/app/flush.js, appRef( ) */
+const CONSTRUCTED = Symbol.for("cap2ui5.constructed");
 
 function defineApp(name, cls, opts = {}) {
   const INTERNAL = String(name).toUpperCase();
@@ -191,6 +193,7 @@ function defineApp(name, cls, opts = {}) {
      *  and the draft restore does not (see withInitial). */
     async constructor_() {
       for (const [f, v] of Object.entries(this.__initial)) wrap(this[f], v, this.__shapes[f], `this.${f}`);
+      Object.defineProperty(this, CONSTRUCTED, { value: true, configurable: true });
       return this;
     }
 

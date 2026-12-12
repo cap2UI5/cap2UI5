@@ -30,6 +30,7 @@ test("the defaults: srv/apps, authenticated users, both routes, 10mb, gzip", () 
     limit: DEFAULT_LIMIT,
     compression: true,
     timeout: 60000,
+    maxValues: 50000,
     agent: null,
   });
   assert.equal(DEFAULT_LIMIT, "10mb");
@@ -75,6 +76,30 @@ test("a setting the plugin does not know fails the start - a misspelling would d
   assert.throws(() => config(env({ own: { limit: "50mb" } })), /"limit"/, "the limit is body_parser.limit");
   assert.throws(() => config(env({ own: { body_parser: { limt: "1mb" } } })), /"body_parser\.limt"/);
   assert.doesNotThrow(() => config(env({ own: { kind: "cap2ui5", "[production]": {} } })), "what CAP keeps in an entry");
+});
+
+test("max_values: a count; 0 or false is no limit; anything else fails the start", () => {
+  assert.equal(config(env({ own: { max_values: 10 } })).maxValues, 10);
+  assert.equal(config(env({ own: { max_values: false } })).maxValues, 0);
+  assert.throws(() => config(env({ own: { max_values: "many" } })), /max_values is the number of values/);
+});
+
+test("a body of more values than max_values is refused before the framework parses it - which blocks the process", async () => {
+  const front = { ID: "", APP: "ZCL_JS_HELLO", EVENT: "", T_EVENT_ARG: [], ORIGIN: "http://localhost",
+    PATHNAME: "/rest/root/z2ui5", SEARCH: "?app_start=ZCL_JS_HELLO", HASH: "", CONFIG: {} };
+  const send = (model) => fetch(s.url, {
+    method: "POST",
+    headers: { Authorization: `Basic ${Buffer.from("alice:").toString("base64")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ value: { S_FRONT: front, XX: {}, MODEL: model } }),
+  });
+  // 300,000 values in 600 KB held every request of the process for 48 seconds
+  const began = Date.now();
+  const r = await send({ BIG: new Array(300000).fill(0) });
+  assert.equal(r.status, 413);
+  assert.match(await r.text(), /more than 50000 values - cds\.requires\.cap2ui5\.max_values/);
+  assert.ok(Date.now() - began < 3000, `${Date.now() - began} ms`);
+  const small = await send({ ROWS: new Array(1000).fill({ ID: 1, TITLE: "x" }) });
+  assert.equal(small.status, 200, "a table of a thousand rows is an ordinary roundtrip");
 });
 
 test("false switches the plugin off", () => {

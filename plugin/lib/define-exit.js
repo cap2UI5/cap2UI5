@@ -120,9 +120,11 @@ function context(is_context) {
 }
 
 /** Call one hook and copy the result back into the ABAP structure. A hook that
- *  raises must not take the roundtrip down with it: the framework's own
- *  defaults are already in cs_config, so the request answers with them and the
- *  reason goes to the log. */
+ *  raises fails the request: the exit is where a project tightens the
+ *  Content-Security-Policy, the security headers and the CSRF gate, and
+ *  answering with the framework's looser defaults instead - what it did -
+ *  would serve a page without them whenever the hook's own configuration
+ *  could not be read. */
 async function run(hook, INPUT, name) {
   if (typeof hook !== "function") return;
   const cfg = INPUT.cs_config;
@@ -138,8 +140,8 @@ async function run(hook, INPUT, name) {
     // it touches nothing but `after`
     await outside(() => hook(after, ctx));
   } catch (e) {
-    LOG.error(`user exit ${name} failed - the framework defaults stand:`, e);
-    return;
+    throw new Error(`[cap2ui5] user exit ${name} failed - the request is refused rather than answered without ` +
+      `the configuration it sets: ${e?.message ?? e}`, { cause: e });
   }
   rewrap(cfg, before, after);
 }

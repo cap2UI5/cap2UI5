@@ -124,7 +124,9 @@ function paramsOf(method, args, named = isPlainObject) {
         throw new Error(`${who}: no parameter "${k}" - { ${names.join(", ")} }, as z2ui5_if_client declares it in ` +
           `the abap2UI5 runtime this project runs on (@abap2ui5/node-runtime ${runtimeVersion()})`);
       }
-      if (v !== undefined) out[k] = v;
+      // null is a parameter not given, as undefined is - ABAP has no null, and
+      // a text parameter carried it as the text "null"
+      if (v !== undefined && v !== null) out[k] = v;
     }
   }
   const missing = required.filter((k) => out[k] === undefined || out[k] === null);

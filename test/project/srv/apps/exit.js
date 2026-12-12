@@ -16,6 +16,8 @@ defineExit({
     cfg.t_security_header.push({ n: "Strict-Transport-Security", v: "max-age=31536000; includeSubDomains" });
     cfg.t_security_header.find((h) => h.n === "Referrer-Policy").v = "no-referrer";
     if (ctx.app_start === "ZCL_JS_HELLO") cfg.theme = "sap_horizon";
+    // exit.test.mjs: a hook that fails refuses the page
+    if (ctx.app_start === "ZCL_JS_EXIT_FAILS") throw new Error("the configuration service did not answer");
   },
 
   // every roundtrip

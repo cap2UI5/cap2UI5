@@ -17,6 +17,17 @@ version starts with 0, a minor release may break the API.
 
 ### Fixed
 
+- **An app's own event named `@…` skipped the policy**: every event with a
+  leading `@` was taken for one of the client's own frontend actions, so
+  `_event("@WIPE")` was sent to the backend under a `forbidden: ["*"]`, and
+  in an app that says `agent: false`. Only the client's three actions
+  (`@CLOSE_POPUP`, `@CLOSE_POPOVER`, `@BINDING_CALL`) skip it now.
+- The README says what the policy restrains: the agent through this
+  endpoint. An agent that holds the user's credential and another HTTP tool
+  can post the roundtrip route itself; the README says how to give it a
+  credential that route refuses. It also no longer calls the `Origin`
+  check a defence against DNS rebinding, which it is not.
+
 - **An app that says `agent: false` could be operated once another app
   navigated into it.** Whether an agent may reach an app was checked when it
   started a session; on the screens after that only the event rules applied,

@@ -110,3 +110,10 @@ test("cleanup follows the exit's draft_exp_time_in_hours, not a fixed 4 hours",
   assert.ok(!left.includes(expired), "a 30-hour-old draft survived a 24-hour expiry");
   assert.ok(left.includes(alive), "a 6-hour-old draft was deleted - the cleanup is still on 4 hours");
 });
+
+test("a hook that throws refuses the page, rather than serve it without the headers the exit sets", async () => {
+  const r = await page("ZCL_JS_EXIT_FAILS");
+  assert.equal(r.status, 500);
+  assert.match(s.out(), /user exit onPage failed - the request is refused[^\n]*the configuration service did not answer/);
+  assert.equal((await page("ZCL_JS_BOOKS")).status, 200, "the next page is served as before");
+});

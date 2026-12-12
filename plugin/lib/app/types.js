@@ -30,7 +30,13 @@ const t = {
   /** A structure: `t.struct({ street: "", zip: 0 })`. A plain object field is one implicitly. */
   struct: (fields) => withInitial(structFor(fields), fields),
   /** A table of structures: `t.table({ ID: 0, title: "" })` - the argument is one ROW. */
-  table: (row) => tableFor(row),
+  table: (row) => {
+    if (!isPlainObject(row)) {
+      throw new Error(`t.table( ) takes one row, an object - t.table({ id: 0, title: "" }) - not ${describe(row)}; ` +
+        "a table of scalars is not supported");
+    }
+    return tableFor(row);
+  },
   /** A data reference, `TYPE REF TO data`, to a value of the shape given:
    *  `t.ref(t.table({ id: 0, text: "" }))`. The constructor creates the data
    *  it points to (`CREATE DATA`); the app reads and writes that data, and
@@ -108,6 +114,11 @@ function fieldsOf(obj, path = []) {
         `${here.join(".")} has no ABAP type: null, undefined and an empty array ` +
           `carry none. Give it a value, or declare it with t.table(…) / t.packed(…).`,
       );
+    }
+    const twin = Object.keys(fields).find((f) => fields[f].key === k.toLowerCase());
+    if (twin !== undefined) {
+      throw new Error(`${here.join(".")} and ${[...path, twin].join(".")} are one ABAP component, ${k.toLowerCase()} - ` +
+        "ABAP names are not case-sensitive");
     }
     fields[k] = { key: k.toLowerCase(), shape };
   }
@@ -223,6 +234,38 @@ function timeValue(value, at) {
   throw refuse(at, value, "a t.time( ) takes HHMMSS or HH:MM:SS (a cds.Time)");
 }
 
+/** An abap_bool from what an app has in hand: a boolean, ABAP's own "X" and
+ *  " " (abap_true, abap_false), 1 and 0. Anything else is refused - truthy,
+ *  " " and "false" were abap_true. */
+function boolValue(value, at) {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string" && /^[Xx]?$/.test(value.trim())) return value.trim() !== "";
+  if (value === 0 || value === 1) return value === 1;
+  throw refuse(at, value, "an abap_bool takes true or false (or ABAP's \"X\" and \" \")");
+}
+/** A number for a field whose type came from its initial value: an integer
+ *  where that was one, or a number. NaN and Infinity have no ABAP value -
+ *  they reached the wire as NaN, which is no JSON. A fraction into a field
+ *  inferred as an integer is refused, not rounded: `total = 0` is an ABAP I,
+ *  and 19.99 would read back as 20. */
+function numberValue(value, at, integer) {
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value.trim());
+    if (!Number.isFinite(n)) {
+      if (integer) return value;                 // the box refuses it, ABAP's conversion named
+      throw refuse(at, value, "it is an ABAP Float field, and this is no number");
+    }
+    if (integer && !Number.isInteger(n)) throw refuse(at, value, FRACTION);
+    return integer ? value : n;
+  }
+  if (typeof value !== "number") return value;
+  if (!Number.isFinite(value)) throw refuse(at, value, "an ABAP number has no NaN or Infinity");
+  if (integer && !Number.isInteger(value)) throw refuse(at, value, FRACTION);
+  return value;
+}
+const FRACTION = "its initial value is an integer, so it is an ABAP I and would round it - " +
+  "declare it t.float( ) or t.packed( length, decimals ) for a fraction";
+
 /** plain value -> box, for the app's writes. A box - a t.table( ) or
  *  t.packed( ) declared inside a plain initializer - is copied as ABAP moves
  *  one value into another. `null` and `undefined` CLEAR the field: ABAP has
@@ -254,9 +297,12 @@ function wrap(box, value, shape, at = "the field") {
   }
   try {
     switch (shape.k) {
-      case "bool": box.set(value ? "X" : " "); break;
-      case "date": box.set(dateValue(value, at)); break;
-      case "time": box.set(timeValue(value, at)); break;
+      case "bool": box.set(boolValue(value, at) ? "X" : " "); break;
+      // "" is no date: an ABAP D given it is eight blanks, which is not initial
+      case "date": if (value === "") box.clear(); else box.set(dateValue(value, at)); break;
+      case "time": if (value === "") box.clear(); else box.set(timeValue(value, at)); break;
+      case "number": box.set(numberValue(value, at, true)); break;
+      case "float": box.set(numberValue(value, at, false)); break;
       case "struct": {
         // a new value replaces the whole structure, as `s = VALUE #( … )` does:
         // a component it leaves out is initial afterwards, not what it was
@@ -283,7 +329,11 @@ function wrap(box, value, shape, at = "the field") {
         for (const r of rows) box.append(r);
         break;
       }
-      default: box.set(value);
+      default:
+        if (typeof value === "number" && !Number.isFinite(value) && box instanceof abap.types.Integer) {
+          throw refuse(at, value, "an ABAP integer has no NaN or Infinity");
+        }
+        box.set(value);
     }
   } catch (e) {
     if (e?.[REFUSED]) throw e;
@@ -377,6 +427,18 @@ function toPlain(v) {
  *  toPlain( ), the object again, its keys lowercase as ABAP names components. */
 function boxOf(value, who) {
   if (isBoxed(value)) return value;
+  // a list of scalars, or none - what a picker leaves with when nothing is
+  // selected: a table of strings (of integers, where every value is one)
+  if (Array.isArray(value) && !value.some((v) => v !== null && typeof v === "object")) {
+    const ints = value.length > 0 && value.every((v) => Number.isInteger(v));
+    const tab = abap.types.TableFactory.construct(
+      ints ? new abap.types.Integer({ qualifiedName: "I" }) : new abap.types.String({ qualifiedName: "STRING" }), STANDARD_TABLE, "");
+    value.forEach((v, i) => {
+      if (typeof v === "number" && !Number.isFinite(v)) throw refuse(`${who}[${i}]`, v, "an ABAP number has no NaN or Infinity");
+      tab.append(ints ? new abap.types.Integer().set(v) : new abap.types.String().set(v === null || v === undefined ? "" : String(v)));
+    });
+    return tab;
+  }
   const shape = shapeOf(value, [who]);
   if (!shape) {
     throw new Error(`${who}: ${JSON.stringify(value)} has no ABAP type - null, undefined and an empty array carry none.`);
@@ -384,6 +446,57 @@ function boxOf(value, who) {
   const box = shape.make();
   wrap(box, value, shape, who);
   return box;
+}
+
+/** A plain value written into a box an ABAP app declared - an attribute of
+ *  a transpiled app, preset by nav_app_call( ) or written to await get_app( ).
+ *  A structure's components are matched by NAME: the box's own set( ) of a
+ *  structure built from the value copies by position, so { classname, url }
+ *  landed in url and btn_text. */
+function intoBox(box, value, at) {
+  if (value === null || value === undefined) {
+    box.clear();
+    return;
+  }
+  if (isBoxed(value)) {
+    box.set(value);
+    return;
+  }
+  if (box instanceof abap.types.Structure) {
+    if (!isPlainObject(value)) throw refuse(at, value, "a structure takes an object with its components");
+    const s = box.clone();
+    s.clear();
+    const comps = s.get();
+    for (const [k, v] of Object.entries(value)) {
+      const c = comps[k.toLowerCase()];
+      if (!c) throw refuse(`${at}-${k}`, v, `the structure has no component ${k} - it has ${Object.keys(comps).join(", ")}`);
+      intoBox(c, v, `${at}-${k}`);
+    }
+    box.set(s);
+    return;
+  }
+  if (typeof box.array === "function" && typeof box.getRowType === "function") {
+    if (!Array.isArray(value)) throw refuse(at, value, "a table takes an array of rows");
+    const rows = value.map((row, i) => {
+      const r = box.getRowType().clone();
+      intoBox(r, row, `${at}[${i}]`);
+      return r;
+    });
+    box.clear();
+    for (const r of rows) box.append(r);
+    return;
+  }
+  if (box instanceof abap.types.Character && box.getQualifiedName?.() === "ABAP_BOOL") {
+    box.set(boolValue(value, at) ? "X" : " ");
+    return;
+  }
+  if (typeof value === "number" && !Number.isFinite(value)) throw refuse(at, value, "an ABAP number has no NaN or Infinity");
+  if (typeof value === "boolean") {
+    box.set(value ? "X" : " ");
+    return;
+  }
+  if (typeof value === "object") throw refuse(at, value, `it is an ABAP ${box.constructor.name} field`);
+  box.set(value);
 }
 
 /** abap.types helpers for the calls the client makes */
@@ -398,5 +511,5 @@ const stringTable = (list) => {
 
 module.exports = {
   STANDARD_TABLE, t, isBoxed, isPlainObject, shapeOf, initialOf, unwrap, wrap, describe, readState,
-  fieldNameError, abapName, isFrameworkField, boundPath, abapPath, toPlain, boxOf, S, B, stringTable,
+  fieldNameError, abapName, isFrameworkField, boundPath, abapPath, toPlain, boxOf, intoBox, S, B, stringTable,
 };

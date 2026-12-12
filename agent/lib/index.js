@@ -56,6 +56,14 @@ const audit = require("./audit");
 const LOG = cds.log("cap2ui5");
 const { SELECT } = cds.ql;
 
+/** The actions the vendored client performs itself, without a backend event:
+ *  closing a popup or popover, and a windowed list's binding call
+ *  (vendor/snapshot.mjs FRONTEND_EVENTS, BINDING_CALL_EVENT). They need no
+ *  policy. By these names, not by their "@": an app's own _event("@WIPE")
+ *  is an event of the backend, and skipped the policy. */
+const LOCAL_ACTIONS = new Set(["@CLOSE_POPUP", "@CLOSE_POPOVER", "@BINDING_CALL"]);
+const isLocal = (event) => LOCAL_ACTIONS.has(String(event));
+
 let vendored;
 /** The vendored client, imported once: ES modules, loaded from CommonJS. */
 const client = () => (vendored ??= import(pathToFileURL(path.join(__dirname, "vendor", "appclient.mjs")).href));
@@ -266,7 +274,7 @@ function createAgent({ agent, roundtrip }) {
    *  extension of the snapshot the ABAP agent addon makes. */
   function annotate(snapshot, appStart) {
     for (const a of snapshot.actions ?? []) {
-      if (String(a.event).startsWith("@")) continue;            // the client's own frontend actions
+      if (isLocal(a.event)) continue;                         // the client's own frontend actions
       const { policy } = classify({ app: snapshot.app, start: appStart, event: a.event }, agent);
       if (policy !== "allowed") a.policy = policy;
     }
@@ -397,7 +405,7 @@ function createAgent({ agent, roundtrip }) {
       const screen = u.client.describe(id, { maxRows: 0 });
       a.app = screen.app;
       const action = screen.actions.find((x) => x.id === event) ?? screen.actions.find((x) => x.event === event);
-      if (action && !String(action.event).startsWith("@")) {
+      if (action && !isLocal(action.event)) {
         a.event = action.event;
         const verdict = classify({ app: screen.app, start: s.appStart, event: action.event }, agent);
         const what = `event ${action.event} (${action.id} "${action.label}")`;
@@ -492,4 +500,4 @@ function createAgent({ agent, roundtrip }) {
   return { tools: TOOLS, callTool };
 }
 
-module.exports = { createAgent, TOOLS };
+module.exports = { createAgent, TOOLS, LOCAL_ACTIONS };
