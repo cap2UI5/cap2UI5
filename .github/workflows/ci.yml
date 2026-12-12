@@ -131,7 +131,8 @@ jobs:
           spec() { [ "$1" = latest ] && echo latest || echo "^$1"; }
           npm pkg set "devDependencies.@sap/cds=$(spec "$CDS")"
           npm pkg set "dependencies.@sap/cds=$(spec "$CDS")" \
-                      "dependencies.@cap-js/sqlite=$(spec "$SQLITE")" --workspace test/project
+                      "dependencies.@cap-js/sqlite=$(spec "$SQLITE")" \
+                      --workspace test/project --workspace examples/bookshop
 
       # ---- the gates -------------------------------------------------------
       - run: npm install --no-audit --no-fund
