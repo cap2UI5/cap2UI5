@@ -250,7 +250,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: abap2UI5/protocol
-          ref: 789bbd254c3a80459fcf363e1fe614b099943af5 # main, protocol 3 revision 0.9 - the commit abap2UI5's test.yaml pins
+          ref: e5ecb277e24c8264daa28c9b6799f94e29a6483f # main, protocol 3 revision 0.11 (the windowed tables are removed) - the commit abap2UI5's test.yaml pins
           path: .protocol
           persist-credentials: false
       - run: npm run conformance -- .protocol --profile ui5 --json conformance.json
