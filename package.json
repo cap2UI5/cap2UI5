@@ -26,5 +26,10 @@
   "devDependencies": {
     "eslint": "^10",
     "@sap/cds": "^10"
+  },
+  "overrides": {
+    "@sap/approuter": {
+      "ws": "^8.23.2"
+    }
   }
 }
