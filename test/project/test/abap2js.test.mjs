@@ -443,9 +443,9 @@ ENDCLASS.
     title = |first: { t_tab[ pos ]-title }|.
     DATA(t_skipped) = client->get( )-t_model_skipped.
     title = t_skipped[ 2 ]-value.`), { file: "zcl_js_tabexpr.clas.abap" }).code;
-  assert.match(code, /this\.title = this\.t_tab\[0\]\.title;/, "a literal index, counted from 0 in JavaScript");
-  assert.match(code, /this\.t_tab\[\(this\.pos\) - 1\]\.title/, "an index that is an expression");
-  assert.match(code, /this\.title = t_skipped\[1\]\.value;/, "a table of the client's own types");
+  assert.match(code, /this\.title = _row\(this\.t_tab, 1\)\.title;/, "a literal index, counted from 1 by _row( )");
+  assert.match(code, /_row\(this\.t_tab, this\.pos\)\.title/, "an index that is an expression");
+  assert.match(code, /this\.title = _row\(t_skipped, 2\)\.value;/, "a table of the client's own types");
   assert.throws(() => abap2js(cls("    title = t_tab[ price = 1 ]-title."), { file: "zcl_js_tabexpr.clas.abap" }),
     /a table expression other than itab\[ index \] is not supported yet/);
 });
@@ -606,4 +606,29 @@ test("ABAP's answer where JavaScript's differs: names in any case, TYPE c and n,
     /a number in a WHEN of a SWITCH on a text/);
   assert.match(refused("", "    DATA s TYPE string VALUE `2`.\n    DATA i TYPE i.\n    DATA n TYPE i VALUE 2.\n" +
     "    i = COND #( WHEN n = 1 THEN 1 ELSE s )."), /a TYPE string moved into a TYPE int/);
+});
+
+test("ABAP's answer for text: CO counts a TYPE c's blanks, case changes one character at a time, a row or an offset that is not there throws", () => {
+  const cases = [
+    // a c LENGTH 10 holding '123' has seven blanks, which '0123456789' does not hold - the literal's own blank counts
+    ["", "    DATA lv TYPE c LENGTH 10 VALUE '123'.\n" +
+      "    client->message_box_display( COND #( WHEN lv CO '0123456789' THEN `co` ELSE `no` ) && COND #( WHEN lv CO '0123456789 ' THEN `co` ELSE `no` ) &&\n" +
+      "      COND #( WHEN `1 2` CN '0123456789 ' THEN `cn` ELSE `no` ) ).", "nocono"],
+    // ß has no upper case of one character: ABAP keeps it, JavaScript wrote SS - and CS found SS in it
+    ["", "    client->message_box_display( to_upper( `straße` ) && COND #( WHEN `straße` CS `SS` THEN `cs` ELSE `-` ) && to_lower( `ÄB` ) ).", "STRAßE-äb"],
+    // numofchar( ) counts no trailing blanks; strlen( ) of a string does
+    ["", "    client->message_box_display( |{ numofchar( `ab  ` ) } { strlen( `ab  ` ) }| ).", "2 4"],
+    ["", "    client->message_box_display( substring( val = `abcd` off = 1 len = 2 ) && substring( val = `abcd` off = 4 ) ).", "bc"],
+    // a text function converts a number to text first - lv.length was undefined
+    ["", "    DATA lv TYPE i VALUE 42.\n    client->message_box_display( |{ strlen( lv ) }| && substring( val = lv off = 1 ) ).", "22"],
+  ];
+  for (const [decl, body, expected] of cases) assert.equal(run(decl, body).shown, expected, body);
+  assert.throws(() => run("", "    DATA lt TYPE string_table.\n    APPEND `a` TO lt.\n    client->message_box_display( lt[ 2 ] )."),
+    /CX_SY_ITAB_LINE_NOT_FOUND: the table has no row 2/);
+  assert.throws(() => run("", "    DATA lt TYPE string_table.\n    DATA(i) = 0.\n    client->message_box_display( lt[ i ] )."),
+    /CX_SY_ITAB_LINE_NOT_FOUND: the table has no row 0/);
+  assert.throws(() => run("", "    client->message_box_display( substring( val = `abc` off = 2 len = 5 ) )."),
+    /CX_SY_RANGE_OUT_OF_BOUNDS: substring\( off = 2 len = 5 \) of a text of 3/);
+  assert.throws(() => run("", "    client->message_box_display( substring( val = `abc` off = 4 ) )."),
+    /CX_SY_RANGE_OUT_OF_BOUNDS: substring\( off = 4 \)/);
 });

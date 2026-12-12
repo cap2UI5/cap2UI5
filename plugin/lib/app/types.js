@@ -427,18 +427,8 @@ function toPlain(v) {
  *  toPlain( ), the object again, its keys lowercase as ABAP names components. */
 function boxOf(value, who) {
   if (isBoxed(value)) return value;
-  // a list of scalars, or none - what a picker leaves with when nothing is
-  // selected: a table of strings (of integers, where every value is one)
-  if (Array.isArray(value) && !value.some((v) => v !== null && typeof v === "object")) {
-    const ints = value.length > 0 && value.every((v) => Number.isInteger(v));
-    const tab = abap.types.TableFactory.construct(
-      ints ? new abap.types.Integer({ qualifiedName: "I" }) : new abap.types.String({ qualifiedName: "STRING" }), STANDARD_TABLE, "");
-    value.forEach((v, i) => {
-      if (typeof v === "number" && !Number.isFinite(v)) throw refuse(`${who}[${i}]`, v, "an ABAP number has no NaN or Infinity");
-      tab.append(ints ? new abap.types.Integer().set(v) : new abap.types.String().set(v === null || v === undefined ? "" : String(v)));
-    });
-    return tab;
-  }
+  if (isScalarList(value)) return scalarTable(value, who);
+  value = scalarTables(value, who);
   const shape = shapeOf(value, [who]);
   if (!shape) {
     throw new Error(`${who}: ${JSON.stringify(value)} has no ABAP type - null, undefined and an empty array carry none.`);
@@ -446,6 +436,35 @@ function boxOf(value, who) {
   const box = shape.make();
   wrap(box, value, shape, who);
   return box;
+}
+
+const isScalarList = (v) => Array.isArray(v) && !v.some((x) => x !== null && typeof x === "object");
+/** A list of scalars, or none - what a picker leaves with when nothing is
+ *  selected: a table of strings (of integers, where every value is one). */
+function scalarTable(value, who) {
+  const ints = value.length > 0 && value.every((v) => Number.isInteger(v));
+  const tab = abap.types.TableFactory.construct(
+    ints ? new abap.types.Integer({ qualifiedName: "I" }) : new abap.types.String({ qualifiedName: "STRING" }), STANDARD_TABLE, "");
+  value.forEach((v, i) => {
+    if (typeof v === "number" && !Number.isFinite(v)) throw refuse(`${who}[${i}]`, v, "an ABAP number has no NaN or Infinity");
+    tab.append(ints ? new abap.types.Integer().set(v) : new abap.types.String().set(v === null || v === undefined ? "" : String(v)));
+  });
+  return tab;
+}
+/** The lists of scalars in a value, at any depth, as tables: `{ ids: [] }`
+ *  in r_data has a type then, where an empty array carries none. Past the
+ *  depth fieldsOf( ) allows the value is left as it is, for fieldsOf( ) to
+ *  name the cycle. */
+function scalarTables(value, who, depth = 0) {
+  if (depth > MAX_DEPTH) return value;
+  if (Array.isArray(value)) {
+    if (depth > 0 && isScalarList(value)) return scalarTable(value, who);
+    return value.map((v, i) => scalarTables(v, `${who}[${i}]`, depth + 1));
+  }
+  if (isPlainObject(value)) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, scalarTables(v, `${who}-${k}`, depth + 1)]));
+  }
+  return value;
 }
 
 /** A plain value written into a box an ABAP app declared - an attribute of

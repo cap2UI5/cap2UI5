@@ -138,7 +138,8 @@ starts with 0, a minor release may break the API.
     by component name.
   - `nav_app_leave({ r_data: [] })` - a picker left with nothing selected -
     and a list of scalars failed the roundtrip; they are a table of strings
-    (of integers, where every value is one).
+    (of integers, where every value is one) - at any depth, so
+    `r_data: { ids: [] }` is a structure with a table in it.
 - **A user exit hook that throws refuses the request**, where the framework
   defaults stood: the exit is where a project tightens the
   Content-Security-Policy, the security headers and the CSRF gate.

@@ -105,6 +105,28 @@ const jsName = (name) => (RESERVED.has(lc(name)) ? `${name}_` : name);
 // spells the two Unicode separators as escapes.
 const LINE_BREAKS = /[\n\r\u2028\u2029]/g;
 const lineText = (s) => String(s).replace(LINE_BREAKS, " ");
+/** The module-level helpers a translation adds where its code uses them. */
+const HELPERS = {
+  roundP: ["// a TYPE p keeps its decimals: ABAP rounds half away from zero",
+    "const _roundP = (v, d) => Math.sign(v) * Math.round(Number((Math.abs(v) * 10 ** d).toPrecision(15))) / 10 ** d;"],
+  row: ["// itab[ n ]: a row that is not there raises CX_SY_ITAB_LINE_NOT_FOUND in ABAP",
+    "const _row = (t, i) => {",
+    "  if (!Number.isInteger(i) || i < 1 || i > t.length) throw new Error(`CX_SY_ITAB_LINE_NOT_FOUND: the table has no row ${i}`);",
+    "  return t[i - 1];",
+    "};"],
+  sub: ["// substring( ): outside the text ABAP raises CX_SY_RANGE_OUT_OF_BOUNDS",
+    "const _sub = (s, off, len) => {",
+    "  if (!(off >= 0 && off <= s.length && (len === undefined || (len >= 0 && off + len <= s.length)))) {",
+    "    throw new Error(`CX_SY_RANGE_OUT_OF_BOUNDS: substring( off = ${off}${len === undefined ? \"\" : ` len = ${len}`} ) of a text of ${s.length}`);",
+    "  }",
+    "  return s.substr(off, len);",
+    "};"],
+  upper: ["// ABAP changes case one character at a time: ß stays ß, where JavaScript writes SS",
+    "const _upper = (s) => Array.from(s, (c) => (c.toUpperCase().length === 1 ? c.toUpperCase() : c)).join(\"\");"],
+  lower: ["// ABAP changes case one character at a time: İ becomes i, not two characters",
+    "const _lower = (s) => Array.from(s, (c) => (c.toLowerCase().length === 1 ? c.toLowerCase() : c)).join(\"\");"],
+};
+
 const jsString = (s) => JSON.stringify(s).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 
 /** An ABAP literal as JavaScript. A backquote literal is a string; a quote
@@ -607,7 +629,7 @@ class Generator {
     this.file = model.file;
     this.options = options;
     this.imports = new Set(["defineApp"]);
-    this.helpers = new Set();          // module-level helpers the code uses: "roundP"
+    this.helpers = new Set();          // module-level helpers the code uses, by their key in HELPERS
     const code = af.getTokens().filter((t) => !(t instanceof A().Tokens.Comment) && !(t instanceof A().Tokens.Pragma));
     this.rowStart = new Set();
     this.prev = new Map();
@@ -680,10 +702,7 @@ class Generator {
       : `import { ${names.join(", ")} } from "@cap2ui5/cds-plugin";`);
     out.push("");
     if (consts.length) out.push(...consts, "");
-    if (this.helpers.has("roundP")) {
-      out.push("// a TYPE p keeps its decimals: ABAP rounds half away from zero",
-        "const _roundP = (v, d) => Math.sign(v) * Math.round(Number((Math.abs(v) * 10 ** d).toPrecision(15))) / 10 ** d;", "");
-    }
+    for (const [name, lines] of Object.entries(HELPERS)) if (this.helpers.has(name)) out.push(...lines, "");
     out.push(`defineApp(${JSON.stringify(this.m.name.toUpperCase())}, class {`);
     if (fields.length) out.push("", ...fields);
     for (const meth of methods) out.push("", ...meth);
@@ -1856,15 +1875,14 @@ class MethodGen {
       if (kind(p) === "TableExpression") {
         // itab[ n ]: the row at an index, counted from 1. Only that form - a
         // row by key (itab[ id = 1 ]) or by a secondary key is refused. A row
-        // that is not there raises CX_SY_ITAB_LINE_NOT_FOUND in ABAP; here
-        // the read of its component throws a TypeError - the roundtrip fails
-        // on both sides, with another text.
+        // that is not there throws, as CX_SY_ITAB_LINE_NOT_FOUND does in ABAP.
         const inner = p.getChildren().filter((c) => !isToken(c));
         if (inner.length !== 1 || kind(inner[0]) !== "Source" || type?.k !== "table") {
           this.fail("a table expression other than itab[ index ] is not supported yet", p);
         }
         const index = this.source(inner[0], { k: "int" }).trim();
-        js += /^\d+$/.test(index) && Number(index) >= 1 ? `[${Number(index) - 1}]` : `[(${index}) - 1]`;
+        this.g.helpers.add("row");
+        js = `_row(${js}, ${index})`;
         type = type.row;
         continue;
       }
@@ -2099,40 +2117,48 @@ class MethodGen {
     const val = single ?? named.val;
     const wrap = (js) => (/^[\w$.]+(\(\))?$/.test(js) ? js : `(${js})`);
     const v = () => wrap(this.source(val));
+    // a text function takes text: a number is converted as MOVE to a string
+    // converts it, where `lv_int.length` was undefined
+    const str = (src) => this.stored({ k: "string" }, src, this.source(src, { k: "string" }), call);
+    const sv = () => wrap(str(val));
     const only = (...allowed) => {
       const extra = Object.keys(named).filter((k) => !allowed.includes(k));
       if (extra.length) this.fail(`${name}( ${extra.join(", ")} = … ) is not supported yet`, call);
     };
     switch (name) {
       case "lines": return `${v()}.length`;
-      case "strlen": case "numofchar": return `${v()}.length`;
-      case "to_upper": return `${v()}.toUpperCase()`;
-      case "to_lower": return `${v()}.toLowerCase()`;
+      case "strlen": return `${sv()}.length`;
+      // numofchar( ) counts no trailing blanks, in a string either
+      case "numofchar": return `${sv()}.trimEnd().length`;
+      case "to_upper": this.g.helpers.add("upper"); return `_upper(${str(val)})`;
+      case "to_lower": this.g.helpers.add("lower"); return `_lower(${str(val)})`;
       case "find": {
         only("val", "sub", "case");
         const caseless = named.case && lc(text(named.case)) === "abap_false";
         if (named.case && !caseless && lc(text(named.case)) !== "abap_true") this.fail("find( case = … ) takes abap_true or abap_false", call);
+        if (caseless) this.g.helpers.add("lower");
         return caseless
-          ? `${v()}.toLowerCase().indexOf(${wrap(this.source(named.sub))}.toLowerCase())`
-          : `${v()}.indexOf(${this.source(named.sub)})`;
+          ? `_lower(${str(val)}).indexOf(_lower(${str(named.sub)}))`
+          : `${sv()}.indexOf(${str(named.sub)})`;
       }
       case "replace": {
         only("val", "sub", "with", "occ");
         const occ = named.occ ? text(named.occ) : "1";
         if (occ !== "0" && occ !== "1") this.fail("replace( occ = … ) other than 0 and 1 is not supported", call);
-        const w = this.source(named.with);
+        const w = str(named.with);
         const repl = /^"[^$]*"$/.test(w) ? w : `() => ${w}`;
-        return `${v()}.${occ === "0" ? "replaceAll" : "replace"}(${this.source(named.sub)}, ${repl})`;
+        return `${sv()}.${occ === "0" ? "replaceAll" : "replace"}(${str(named.sub)}, ${repl})`;
       }
       case "substring": {
         only("val", "off", "len");
-        const off = named.off ? this.source(named.off) : "0";
-        return named.len ? `${v()}.substr(${off}, ${this.source(named.len)})` : `${v()}.substr(${off})`;
+        const off = named.off ? this.source(named.off, { k: "int" }) : "0";
+        this.g.helpers.add("sub");
+        return `_sub(${str(val)}, ${off}${named.len ? `, ${this.source(named.len, { k: "int" })}` : ""})`;
       }
       case "substring_after": case "substring_before": {
         only("val", "sub");
-        const s = v();
-        const sub = wrap(this.source(named.sub));
+        const s = sv();
+        const sub = wrap(str(named.sub));
         return name === "substring_after"
           ? `(${s}.includes(${sub}) ? ${s}.slice(${s}.indexOf(${sub}) + ${sub}.length) : "")`
           : `(${s}.includes(${sub}) ? ${s}.slice(0, ${s}.indexOf(${sub})) : "")`;
@@ -2403,9 +2429,21 @@ class MethodGen {
       this.fail("comparing structures or tables is not supported - JavaScript's === compares whether they are the same object", node);
     }
     const literal = (src) => src.getChildren().length === 1 && kind(src.getChildren()[0]) === "Constant";
+    const o = lc(text(op));
+    const w = wrapJs;
     let left;
     let right;
-    if (ta.k === "bool" && literal(b)) {
+    if (o === "co" || o === "cn") {
+      // CO and CN count the trailing blanks of a TYPE c: a c LENGTH 10 holding
+      // '123' is not CO '0123456789', and CO '0123456789 ' keeps its blank
+      const blanks = (src, type) => {
+        if (literal(src) && /^'.*'$/s.test(text(src).trim())) return jsString(text(src).trim().slice(1, -1).replace(/''/g, "'"));
+        const js = this.source(src);
+        return type.k === "char" && type.length ? `${w(js)}.padEnd(${type.length})` : js;
+      };
+      left = blanks(a, ta);
+      right = blanks(b, tb);
+    } else if (ta.k === "bool" && literal(b)) {
       // flag = 'X': the literal is the abap_bool, not the flag a string
       left = this.source(a);
       right = this.source(b, ta);
@@ -2420,7 +2458,7 @@ class MethodGen {
       left = `Number(${this.source(a)})`;
       right = this.source(b);
     } else if (((ta.k === "numc" && TEXT.has(tb.k) && tb.k !== "numc" && !literal(b)) ||
-      (tb.k === "numc" && TEXT.has(ta.k) && ta.k !== "numc" && !literal(a))) && !["cs", "ns", "co", "cn"].includes(lc(text(op)))) {
+      (tb.k === "numc" && TEXT.has(ta.k) && ta.k !== "numc" && !literal(a))) && o !== "cs" && o !== "ns") {
       // a TYPE n and a text: ABAP compares them as numbers - "005" and "5" are equal
       left = `Number(${this.source(a)})`;
       right = `Number(${this.source(b)})`;
@@ -2428,12 +2466,10 @@ class MethodGen {
       left = this.source(a, tb);
       right = this.source(b, ta);
     }
-    const o = lc(text(op));
-    const w = wrapJs;
     let expr;
     switch (o) {
-      case "cs": expr = `${w(left)}.toUpperCase().includes(${w(right)}.toUpperCase())`; break;
-      case "ns": expr = `!${w(left)}.toUpperCase().includes(${w(right)}.toUpperCase())`; break;
+      case "cs": this.g.helpers.add("upper"); expr = `_upper(${left}).includes(_upper(${right}))`; break;
+      case "ns": this.g.helpers.add("upper"); expr = `!_upper(${left}).includes(_upper(${right}))`; break;
       case "co": expr = `[...${w(left)}].every((c) => ${w(right)}.includes(c))`; break;
       case "cn": expr = `![...${w(left)}].every((c) => ${w(right)}.includes(c))`; break;
       default: expr = `${left} ${this.operator(op)} ${right}`;

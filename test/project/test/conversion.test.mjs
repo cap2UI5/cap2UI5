@@ -160,3 +160,17 @@ test("a structure preset into an ABAP app's attribute goes by component name, no
   assert.equal(home.url, "http://u");
   assert.throws(() => presetFields(app, { ms_home: { nope: 1 } }, "test"), /has no component nope/);
 });
+
+test("r_data with a list of scalars inside - { ids: [] } - is a table of strings, not refused", async () => {
+  await P({ app: "ZCL_JS_HELLO" });                              // the runtime is booted
+  const { boxOf, toPlain } = require("@cap2ui5/cds-plugin/lib/app/types.js");
+  const round = (v) => toPlain(boxOf(v, "r_data"));
+  assert.deepEqual(round({ ids: [] }), { ids: [] });
+  assert.deepEqual(round({ ids: [1, 2], names: ["a"], rows: [{ tags: [] }, { tags: ["x"] }] }),
+    { ids: [1, 2], names: ["a"], rows: [{ tags: [] }, { tags: ["x"] }] });
+  assert.deepEqual(round([{ a: 1, ids: ["7"] }]), [{ a: 1, ids: ["7"] }]);
+  const self = { a: 1 };
+  self.self = self;
+  assert.throws(() => boxOf(self, "r_data"), /nested more than 8 levels deep/, "a cycle is still named, not a stack overflow");
+  assert.throws(() => boxOf({ n: null }, "r_data"), /r_data\.n has no ABAP type/);
+});

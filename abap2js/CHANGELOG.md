@@ -67,6 +67,18 @@ as ABAP does - or refuses:
   attribute or a component, `APPEND` / `INSERT LINES OF … FROM / TO`,
   `INSERT … INTO itab` without `TABLE`, `&&=` on a TYPE c or n, and a value
   that is no abap_bool passed to an abap_bool parameter.
+- `itab[ n ]` past the end and `substring( )` outside the text throw, as
+  `CX_SY_ITAB_LINE_NOT_FOUND` and `CX_SY_RANGE_OUT_OF_BOUNDS` do. On a table
+  of strings, a missing row read as `undefined`, and `substring( )` returned
+  less text than asked for.
+- `CO` and `CN` count the trailing blanks of a TYPE c and of a `'…'` literal:
+  a `c LENGTH 10` holding `'123'` is not `CO '0123456789'`.
+- `to_upper( )`, `to_lower( )`, `CS`, `NS` and `find( case = abap_false )`
+  change case one character at a time, as ABAP does: ``to_upper( `straße` )``
+  is `STRAßE`, not `STRASSE`.
+- `numofchar( )` does not count trailing blanks.
+- A text function converts a number argument to text, as ABAP does:
+  `strlen( lv_int )` was `undefined`.
 - A builtin on a number literal (`strlen( 42 )`) wrote `42.length`, a syntax
   error in the module.
 - `cap2ui5 abap2js` writes a namespaced class (`/ABC/CL_X`) as abapGit names
