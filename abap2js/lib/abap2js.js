@@ -41,6 +41,8 @@
 //   client._bind("s_order-customer"). A _bind( ) of anything but an
 //   attribute path is refused.
 // - nav_app_call( NEW zcl_app( ) ) names the app: nav_app_call("ZCL_APP").
+// - app_state_get_href( ) and get_app( id ) are awaited, in an async main( );
+//   in any other method they are refused.
 // - A read of a table or structure field is a copy (lib/app/proxy.js), so a
 //   write to a component of an attribute assigns the whole structure again.
 // - abap_bool is a boolean; in a string template it prints as ABAP prints
@@ -853,6 +855,7 @@ class MethodGen {
     this.scan();
     const top = out.length;
     this.body(out);
+    if (this.awaits) out[top - 1] = `${pad}async ${this.signature()} {`;
     // the declarations on top come last: a local's type is known once its
     // statement is translated
     const decls = [];
@@ -1758,6 +1761,15 @@ class MethodGen {
         const name = lc(text(call.findDirectExpression(E.MethodName)));
         const r = this.call(recv, name, call);
         js += `${brk}.${name}${r.args}`;
+        if (recv.kind === "client" && (name === "app_state_get_href" || (name === "get_app" && r.args !== "()"))) {
+          // asynchronous in cap2UI5's client (plugin/README.md): awaited, in an async main( )
+          if (this.def.name !== "main") {
+            this.fail(`${name}( ) answers asynchronously in cap2UI5 - call it in main( ), ` +
+              `which becomes async, not in a method of its own`, call);
+          }
+          this.awaits = true;
+          js = `(await ${js})`;
+        }
         recv = r.recv;
         continue;
       }

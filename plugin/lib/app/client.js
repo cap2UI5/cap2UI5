@@ -13,10 +13,11 @@
 // token cannot collide with text the app put there itself; the closing "_"
 // keeps _1_ from matching inside _10_.
 const crypto = require("node:crypto");
-const { isPlainObject, describe, boundPath, toPlain } = require("./types");
+const path = require("node:path");
+const { isPlainObject, describe, boundPath, toPlain, unwrap, wrap, isBoxed, boxOf, isFrameworkField, S } = require("./types");
 const { constants, constant, paramsOf, stringList, EVENT_CONTROL, RETIRED } = require("./interface");
 
-/** What client.get_app( id ) answers - see there. */
+/** What await client.get_app( id ) answers - see there. */
 class DraftApp {}
 const DRAFT_APP = Symbol("cap2ui5.draftApp");
 
@@ -36,7 +37,10 @@ function roundtripState(c, app, asked, isFrameworkField) {
     bound: new Set(),                      // fields main( ) bound without options
     placeholders: [],                      // token number -> what it stands for
     queue: [],                             // the commands, in the order main( ) made them
-    hrefAsked: false,                      // main( ) called app_state_get_href( )
+    sites: [],                             // token number -> where main( ) asked for it
+    inflight: new Set(),                   // framework calls main( ) started while it held the turn
+    within: null,                          // while main( ) waits outside the framework: back into it (lib/turn.js)
+    closed: false,                         // the roundtrip is over
     plain: null,                           // the proxy main( ) runs on - lib/define-app.js
     TOK_PREFIX: prefix,
     TOK_RE: new RegExp(`${prefix}(\\d+)_`, "g"),
@@ -87,17 +91,22 @@ const boxIn = (app, field, keys) => keys.reduce((box, k) => (k === "*" ? box.get
 
 /** @returns the client main( ) is handed */
 function createClient(rt) {
-  const { c, bound, placeholders, queue, TOK_PREFIX,
-    onInit, onNavigated, prevStack, onNavBack, navTag, got, eventName, startParams, eventArgs, prevApp,
-    appStateHref } = rt;
+  const { bound, placeholders, queue, sites, TOK_PREFIX,
+    onInit, onNavigated, prevStack, onNavBack, navTag, got, eventName, startParams, eventArgs, prevApp } = rt;
   const tokens = new Map();               // JSON of that -> token, one per distinct call
   const placeholder = (spec) => {
     const key = JSON.stringify(spec);
     if (!tokens.has(key)) {
       placeholders.push(spec);
+      sites.push(callSite());
       tokens.set(key, `${TOK_PREFIX}${placeholders.length - 1}_`);
     }
     return tokens.get(key);
+  };
+  /** a command, made after main( ) - with where main( ) made it */
+  const record = (...entry) => {
+    entry.site = callSite();
+    queue.push(entry);
   };
   let plainGet;                            // client->get( ), converted on first use
   let navPending = false;                  // main( ) called nav_app_call( ) or nav_app_leave( )
@@ -166,35 +175,30 @@ function createClient(rt) {
      *  what a returning app handed over (r_event_data) */
     get: () => (plainGet ??= toPlain(got)),
     get_app_prev: () => prevApp,
-    /** The app behind a draft id; without one, the running app itself.
-     *  With one, the app is read from the draft store - which a
-     *  synchronous client can only do after main( ) - so it answers a
-     *  handle whose fields can be WRITTEN, applied once the app is read,
-     *  and which nav_app_leave( ) and nav_app_call( ) take as they take
-     *  an app: get_app( get( ).s_draft.id_prev_app_stack ), a field set,
-     *  nav_app_leave( it ). Reading the other app is get_app_prev( ). */
+    /** The app behind a draft id, read from the draft store - so it is
+     *  asynchronous: `await client.get_app( id )`. Its fields read as
+     *  plain values and can be written, and nav_app_leave( ) and
+     *  nav_app_call( ) take it as they take an app: as abap2UI5's sample
+     *  025 does, get_app( get( ).s_draft.id_prev_app_stack ), a field set,
+     *  nav_app_leave( it ). Without an id, the running app itself. */
     get_app(...args) {
       const { id } = paramsOf("get_app", args);
       if (id === undefined || id === "") return rt.plain;
-      const writes = {};
-      return new Proxy(new DraftApp(), {
-        get(tgt, prop) {
-          if (prop === DRAFT_APP) return { id: String(id), writes };
-          if (typeof prop === "symbol" || prop === "then" || prop === "toJSON") return undefined;
-          throw new Error(
-            `client.get_app( ${id} ).${prop}: the app behind a draft id is read from the draft store ` +
-              `after main( ) returns, so its fields can be written here - applied when nav_app_leave( ) ` +
-              `or nav_app_call( ) hands it the screen - but not read. What the app on the other side ` +
-              `of the last navigation holds is client.get_app_prev( ).`,
-          );
-        },
-        set(tgt, prop, value) {
-          writes[prop] = value;
-          return true;
-        },
-      });
+      const who = `client.get_app( ${id} )`;
+      return pending(frameworkCall(rt, who, async () => {
+        const stored = await rt.c.z2ui5_if_client$get_app({ id: S(id), result: 1 });
+        if (abap.compare.initial(stored)) throw new Error(`${who}: no app is stored under that draft id`);
+        return storedApp(stored.get(), who);
+      }), who);
     },
-    app_state_get_href: () => { rt.hrefAsked = true; return appStateHref; },
+    /** The link to this state of the app - asynchronous, as the framework
+     *  marks the draft it names as one pruning must keep: `await
+     *  client.app_state_get_href( )`. */
+    app_state_get_href() {
+      const who = "client.app_state_get_href( )";
+      return pending(frameworkCall(rt, who,
+        async () => String((await rt.c.z2ui5_if_client$app_state_get_href({ result: 1 })).get())), who);
+    },
 
     // -- binding
     /** The binding of a field, by NAME: `{/NAME}`. A component of a
@@ -241,36 +245,36 @@ function createClient(rt) {
       const spec = { kind: "action", call: actionCalls++,
         ...frontendAction("follow_up_action", paramsOf("follow_up_action", args)) };
       const token = placeholder(spec);
-      queue.push(["follow_up", spec, token]);
+      record("follow_up", spec, token);
       return token;
     },
 
     // -- the screen: recorded, replayed in order after main( ). A view is
     //    XML text, a ViewBuilder, or what its stringify( ) answered.
-    view_display(...args) { queue.push(["view", paramsOf("view_display", args)]); },
-    view_destroy() { queue.push(["view_destroy"]); },
-    popup_display(...args) { queue.push(["popup", paramsOf("popup_display", args)]); },
-    popup_destroy() { queue.push(["popup_destroy"]); },
+    view_display(...args) { record("view", paramsOf("view_display", args)); },
+    view_destroy() { record("view_destroy"); },
+    popup_display(...args) { record("popup", paramsOf("popup_display", args)); },
+    popup_destroy() { record("popup_destroy"); },
     /** a popover anchored to the control whose id is by_id */
-    popover_display(...args) { queue.push(["popover", paramsOf("popover_display", args)]); },
-    popover_destroy() { queue.push(["popover_destroy"]); },
+    popover_display(...args) { record("popover", paramsOf("popover_display", args)); },
+    popover_destroy() { record("popover_destroy"); },
     /** A view rendered INTO the control `id` of the main view, which stays
      *  as it is: method_insert is the UI5 mutator that adds it to the
      *  control's aggregation, method_destroy the one that clears what was
      *  there first - without it, every call adds one more. */
-    nest_view_display(...args) { queue.push(["nest", paramsOf("nest_view_display", args)]); },
-    nest_view_destroy() { queue.push(["nest_destroy"]); },
-    nest2_view_display(...args) { queue.push(["nest2", paramsOf("nest2_view_display", args)]); },
-    nest2_view_destroy() { queue.push(["nest2_destroy"]); },
+    nest_view_display(...args) { record("nest", paramsOf("nest_view_display", args)); },
+    nest_view_destroy() { record("nest_destroy"); },
+    nest2_view_display(...args) { record("nest2", paramsOf("nest2_view_display", args)); },
+    nest2_view_destroy() { record("nest2_destroy"); },
     /** text is a string, or data - an object, an array - which the
      *  framework lays out as for an ABAP structure or table. An object
      *  with a `text` key is the parameters by name. */
     message_box_display(...args) {
       const p = paramsOf("message_box_display", args, (o) => isPlainObject(o) && Object.hasOwn(o, "text"));
       if (p.actions !== undefined) stringList(p.actions, "client.message_box_display( ) actions");
-      queue.push(["box", p]);
+      record("box", p);
     },
-    message_toast_display(...args) { queue.push(["toast", paramsOf("message_toast_display", args)]); },
+    message_toast_display(...args) { record("toast", paramsOf("message_toast_display", args)); },
 
     // -- navigation and the URL, scheduled for the end of the roundtrip by
     //    the framework, so usually the last thing a branch does
@@ -283,7 +287,7 @@ function createClient(rt) {
       // an app is an object too: only one that names `app` is the parameters
       const p = paramsOf("nav_app_call", [first], (o) => isPlainObject(o) && Object.hasOwn(o, "app"));
       navPending = true;
-      queue.push(["nav_call", p, fields]);
+      record("nav_call", p, fields);
     },
     /** Hand the screen back - to the caller, or to `app`. `event` is what
      *  it finds in get_event( ), `r_data` what it finds in get( ).r_event_data,
@@ -291,7 +295,7 @@ function createClient(rt) {
     nav_app_leave(...args) {
       const p = paramsOf("nav_app_leave", args);
       navPending = true;
-      queue.push(["nav_leave", p]);
+      record("nav_leave", p);
     },
     /** DECLARE the repeating timer of this app: the event `event` every
      *  `delay_ms` milliseconds for as long as the app has the screen -
@@ -301,13 +305,13 @@ function createClient(rt) {
       if (!Number.isInteger(p.delay_ms)) {
         throw new Error(`client.timer_set( ): delay_ms is a whole number of milliseconds - got ${describe(p.delay_ms)}`);
       }
-      queue.push(["timer_set", p]);
+      record("timer_set", p);
     },
-    timer_stop() { queue.push(["timer_stop"]); },
-    hash_set(...args) { queue.push(["hash_set", String(paramsOf("hash_set", args).val ?? "")]); },
-    hash_replace(...args) { queue.push(["hash_replace", String(paramsOf("hash_replace", args).val ?? "")]); },
+    timer_stop() { record("timer_stop"); },
+    hash_set(...args) { record("hash_set", String(paramsOf("hash_set", args).val ?? "")); },
+    hash_replace(...args) { record("hash_replace", String(paramsOf("hash_replace", args).val ?? "")); },
     app_state_set_active(...args) {
-      queue.push(["app_state", Boolean(paramsOf("app_state_set_active", args).val ?? true)]);
+      record("app_state", Boolean(paramsOf("app_state_set_active", args).val ?? true));
     },
     set_session_stateful() {
       throw new Error(
@@ -318,7 +322,7 @@ function createClient(rt) {
     },
 
     ...constants(),                          // cs_event, cs_view, cs_nav_mode, cs_device - cs_transition
-    raw: c,                                  // the transpiled z2ui5_if_client, async
+    raw: rawClient(rt),                      // the transpiled z2ui5_if_client, async
   };
 
 
@@ -386,9 +390,133 @@ function createClient(rt) {
   return client;
 }
 
+/** The transpiled client, for a method the JavaScript one does not wrap -
+ *  asynchronous, as every framework call. */
+function rawClient(rt) {
+  return new Proxy(rt.c, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop);
+      if (typeof v !== "function") return v;
+      return (...args) => frameworkCall(rt, `client.raw.${String(prop)}( )`, () => v.apply(target, args));
+    },
+  });
+}
+
+/** A call into the framework while main( ) runs - the transpiled client's
+ *  methods, get_app( id ), app_state_get_href( ). While main( ) waits
+ *  outside the framework it goes through within( ) (lib/turn.js), with the
+ *  turn and in this roundtrip's state. One main( ) makes while it still
+ *  holds the turn is counted, and the turn is not given away before it has
+ *  finished (lib/define-app.js): its continuations would run without it.
+ *  Once the roundtrip is over it is refused - the client it would call
+ *  belongs to a roundtrip that has been answered. */
+function frameworkCall(rt, who, fn) {
+  if (rt.closed) {
+    throw new Error(`${who}: the roundtrip of this main( ) is over - it was answered, ` +
+      `or given up after cds.requires.cap2ui5.timeout`);
+  }
+  if (rt.within) return rt.within(fn);
+  const call = new Promise((resolve) => resolve(fn()));
+  rt.inflight.add(call);
+  const done = () => rt.inflight.delete(call);
+  call.then(done, done);
+  return call;
+}
+
+/** What an asynchronous client method answers: a promise that refuses to be
+ *  used as anything else, so a missing `await` is an error that names the
+ *  method - not "[object Promise]" in a view or a field written to nothing. */
+function pending(promise, who) {
+  promise.catch(() => {});                 // an unawaited one that fails is no crash; an awaited one still throws
+  const refuse = () => new Error(`${who} is asynchronous - what it answers is a Promise: await ${who}`);
+  return new Proxy(promise, {
+    get(target, prop) {
+      if (prop === "then" || prop === "catch" || prop === "finally") return target[prop].bind(target);
+      if (prop === Symbol.toStringTag) return "Promise";
+      throw refuse();
+    },
+    set() { throw refuse(); },
+  });
+}
+
+/** What await client.get_app( id ) answers: the app in the draft, read and
+ *  written by field name - a defineApp app through its own shapes, an ABAP
+ *  one through its attributes as the transpiler stores them. */
+function storedApp(instance, who) {
+  const name = instance?.constructor?.INTERNAL_NAME ?? "the app";
+  const own = instance?.__shapes;
+  return new Proxy(new DraftApp(), {
+    get(target, prop) {
+      if (prop === DRAFT_APP) return instance;
+      if (typeof prop === "symbol" || prop === "then" || prop === "toJSON") return undefined;
+      if (own) {
+        if (!Object.hasOwn(own, prop) || isFrameworkField(prop)) throw new Error(notAField(who, prop, name, own));
+        return unwrap(instance[prop], own[prop]);
+      }
+      const box = instance?.[prop.toLowerCase()];
+      if (!isBoxed(box)) throw new Error(`${who}: ${prop} is not an attribute of ${name}`);
+      return toPlain(box);
+    },
+    set(target, prop, value) {
+      presetFields(instance, { [prop]: value }, who);
+      return true;
+    },
+  });
+}
+
+const notAField = (who, k, name, own) => `${who}: ${k} is not a field of ${name} - known: ` +
+  `${Object.keys(own).filter((f) => !isFrameworkField(f)).join(", ")}`;
+
+/** Fields written into an app: nav_app_call( )'s presets, and what is
+ *  written to await get_app( id ) - through a defineApp app's own shapes
+ *  after its constructor_( ), so they win over its initializers, and into
+ *  an ABAP app's attributes as the transpiler stores them. */
+function presetFields(instance, fields, who) {
+  const name = instance?.constructor?.INTERNAL_NAME ?? "the app";
+  const own = instance?.__shapes;
+  for (const [k, v] of Object.entries(fields)) {
+    if (own) {
+      if (!Object.hasOwn(own, k) || isFrameworkField(k)) throw new Error(notAField(who, k, name, own));
+      wrap(instance[k], v, own[k], `${who}: ${k}`);
+      continue;
+    }
+    const box = instance?.[k.toLowerCase()];
+    if (!isBoxed(box)) throw new Error(`${who}: ${k} is not an attribute of ${name}`);
+    box.set(typeof v === "boolean" ? (v ? "X" : " ") : v !== null && typeof v === "object" ? boxOf(v, who) : v);
+  }
+}
+
+// ------------------------------------------------------------ call sites
+// A command main( ) recorded is made after it returns, so an error in it -
+// a name nav_app_call( ) does not know, a row _bind( ) does not find - is
+// thrown by lib/app/flush.js, far from the line that caused it. Each
+// command and placeholder keeps where main( ) asked for it, and the error
+// names that line.
+const LIB = path.dirname(__dirname) + path.sep;
+
+/** the stack at a client call, formatted only if an error needs it */
+function callSite() {
+  const site = {};
+  Error.captureStackTrace(site, callSite);
+  return site;
+}
+
+/** e, with the line of main( ) that made the failing call */
+function atCallSite(e, site) {
+  if (!site || !(e instanceof Error) || e.cap2ui5Site) return e;
+  const frame = String(site.stack ?? "").split("\n").slice(1)
+    .find((l) => !l.includes(LIB) && !l.includes("node:internal") && /\s+at /.test(l));
+  if (!frame) return e;
+  const frames = String(e.stack ?? "").split("\n").filter((l) => /^\s+at /.test(l));
+  e.message += `\n    made by main( ) ${frame.trim()}`;
+  e.stack = [`${e.name}: ${e.message}`, ...frames].join("\n");
+  e.cap2ui5Site = true;
+  return e;
+}
+
 /** What survives a cut or a case change of a placeholder - of THIS
  *  roundtrip's nonce or of any other: a placeholder the app kept in a field
  *  and embedded one roundtrip later carries an old nonce. */
 const TOK_LEFT = /z2ui5evt_[0-9a-f]{12}_/i;
 
-module.exports = { roundtripState, createClient, fieldOfIn, boxIn, DraftApp, DRAFT_APP, TOK_LEFT };
+module.exports = { presetFields, atCallSite, roundtripState, createClient, fieldOfIn, boxIn, DraftApp, DRAFT_APP, TOK_LEFT };

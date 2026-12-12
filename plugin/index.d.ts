@@ -75,7 +75,7 @@ export type BindTarget<App> = FieldName<App> | `${FieldName<App>}-${string}` | `
 /** A view: XML text, a z2ui5_cl_ui5_view_builder (any node of its chain), or what its stringify( ) answered. */
 export type View = string | z2ui5_cl_ui5_view_builder | Rendering;
 
-/** An app to navigate to: its registered name, its defineApp class, an instance, or what get_app( id ) answered. */
+/** An app to navigate to: its registered name, its defineApp class, an instance, or what await get_app( id ) answered. */
 export type AppRef = string | AppConstructor | object;
 
 /**
@@ -127,14 +127,14 @@ export interface Client<App = Record<string, unknown>> extends ClientConstants {
   /** Without an id, the running app itself. */
   get_app(): App;
   /**
-   * The app behind a draft id - read from the draft store after `main( )`, so
-   * its fields can be written, not read; hand it to `nav_app_leave( )` or
-   * `nav_app_call( )` as an app.
+   * The app behind a draft id, read from the draft store - `await` it. Its
+   * fields read as plain values and can be written; hand it to
+   * `nav_app_leave( )` or `nav_app_call( )` as an app.
    */
-  get_app(id: string): Record<string, any>;
-  get_app(params: { id?: string }): Record<string, any>;
-  /** The absolute link to this app's current state. */
-  app_state_get_href(): string;
+  get_app(id: string): Promise<Record<string, any>>;
+  get_app(params: { id?: string }): Promise<Record<string, any>>;
+  /** The absolute link to this app's current state - `await` it: the framework marks the draft it names as one to keep. */
+  app_state_get_href(): Promise<string>;
 
   /**
    * The binding of a field, by NAME, for a view attribute: `{/NAME}`, or with

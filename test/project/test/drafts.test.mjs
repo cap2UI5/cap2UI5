@@ -153,8 +153,8 @@ test("prune_chain( ) keeps a chain of drafts short: two rows per app session, ho
 
 test("a draft an app handed out a link to is kept: app_state_get_href( ) protects it from the pruning", async (t) => {
   // the other half of the test above. The link names this roundtrip's draft
-  // and outlives the session, so the framework marks it (mt_draft_keep) -
-  // when the APP asks for the link, not for the client's own up-front call
+  // and outlives the session, so the framework marks it (mt_draft_keep) when
+  // the app asks for the link - and only then
   if (!abap.Classes["Z2UI5_IF_UI5_DRAFT_STORE"].METHODS.PRUNE_CHAIN) return t.skip("no prune_chain( ) in this runtime's interface");
   await cds.connect.to("db");
   const { Drafts } = cds.entities("cap2ui5");

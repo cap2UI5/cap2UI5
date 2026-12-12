@@ -163,14 +163,19 @@ What is JavaScript's own, and why:
   before it runs and the rest after it: what `_event( )`, a `_bind( )` with
   options, and `follow_up_action( )` in a view attribute return is a
   placeholder that becomes the wire after `main( )` - embed it as it is. An
-  `async main` works as well, for an app that does I/O.
+  `async main` works as well, for an app that does I/O. A call made after
+  `main( )` that fails - a name `nav_app_call( )` does not know, a row
+  `_bind( )` does not find - names the line of `main( )` that made it.
 - **`client.get_start_param( name )`** answers the framework's own lookup -
   the URL query, the launchpad's startupParameters, the intent's query - for
   every name those three carry, asked before `main( )` runs.
-- **`client.get_app( id )`** answers the app behind a draft id as a handle
-  whose fields can be written - `app.backend_event = "…"`, then
-  `client.nav_app_leave(app)` - but not read: it is loaded after `main( )`.
-  Reading the other app is `client.get_app_prev( )`, as plain values.
+- **Two answers are asynchronous: `await client.get_app( id )` and
+  `await client.app_state_get_href( )`.** The first reads the app behind a
+  draft id from the draft store - its fields read as plain values and can be
+  written, `app.backend_event = "…"`, then `client.nav_app_leave(app)`. The
+  second has the framework mark the draft the link names as one to keep.
+  Without the `await` either one throws and says so, rather than leave
+  `[object Promise]` in a field. `main( )` is `async` for them.
 - **`client.nav_app_call( app, fields )`** presets the called app's fields,
   what an ABAP app does between `NEW` and `nav_app_call( )`.
 - `client.set_session_stateful( )` is not supported and throws.
@@ -415,23 +420,36 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
   `x-csrf-token: Required` by fetching the token with a HEAD request and
   sending the roundtrip again with it
   ([abap2UI5#2802](https://github.com/abap2UI5/abap2UI5/pull/2802), in the
-  runtime from 1.146.0 on). That is read from the frontend's code; this
-  repository has no test against an approuter. Only a runtime older than
-  1.146.0 - an `overrides` to 1.145.0 - sends no token and needs
+  runtime from 1.146.0 on). `test/project/test/approuter.e2e.mjs` runs that
+  in a browser, through a real `@sap/approuter` with an `xsuaa` route and
+  the protection on. Only a runtime older than 1.146.0 - an `overrides` to
+  1.145.0 - sends no token and needs
   `"csrfProtection": false` on these routes. Beside the approuter's token
   the framework runs its own CSRF check: it compares `Origin`/`Referer` with
   the host, and the user exit configures it.
-- **Scaling:** roundtrips run **one at a time per process** - the transpiled
-  framework keeps per-request state where ABAP keeps it per work process. A
-  roundtrip costs milliseconds, so that is rarely felt, but an app whose
-  `main( )` awaits a slow query holds every other user's roundtrip for as
-  long. So: keep I/O in `main( )` short, scale with instances - the drafts
-  are in the database, so any instance answers any roundtrip - and watch the
-  log, which warns when a roundtrip waited a second or more for its turn. An
-  async `main( )` is given up after `timeout` (a minute) with a 504. The one
-  thing that does not scale out is a *stateful* ABAP app
+- **Scaling:** in the framework, roundtrips run **one at a time per
+  process** - the transpiled framework keeps per-request state where ABAP
+  keeps it per work process. A runtime with `outside( )` (after 1.152.0)
+  lets a roundtrip give that turn away while it waits - for the database, an
+  async `main( )`, an exit hook - so another user's roundtrip runs meanwhile.
+  On SQLite they still take turns: a roundtrip is a transaction, and SQLite
+  has one connection. With an older runtime an app whose `main( )` awaits a
+  slow query holds every other user's roundtrip for as long. So: keep I/O in
+  `main( )` short, scale with instances - the drafts are in the database, so
+  any instance answers any roundtrip - and watch the log, which warns when a
+  roundtrip that came in behind others took a second or more. An async
+  `main( )` is given up after `timeout` (a minute) with a 504. After an
+  `await` in `main( )`, `client.raw` calls go back into the framework in
+  the roundtrip's own state; once the roundtrip is answered they are
+  refused. The one thing that does not scale out is a *stateful* ABAP app
   (`set_session_stateful( )`): its session lives in the process, so it needs
   sticky routing and is lost in a restart.
+- **Transactions:** a roundtrip is one transaction of the project's
+  database - the draft and whatever the app wrote through `cds.ql` commit
+  together after `main( )`, before the browser is answered. A roundtrip that
+  fails rolls back, the app's rows included. A write that must stay even if
+  the roundtrip fails - an audit record, say - goes into a transaction of its
+  own: `await cds.tx(tx => tx.run(INSERT...))` commits on its own.
 - **Body size:** a roundtrip carries the app's whole model.
   `cds.server.body_parser.limit`, CAP's global limit, applies here too;
   `body_parser.limit` above overrides it for this route.
@@ -455,9 +473,14 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
   `DELETE` from a scheduled job of the project's own and answers how many
   rows went (`{ hours }` for another expiry; per tenant inside
   `cds.tx({ tenant }, ...)`).
-- **Multitenancy (MTX):** not tested yet. The draft store reads and writes
-  through `cds.run`, which follows `cds.context`. The drafts should therefore
-  land in each tenant's database like any other row, but no test proves it.
+- **Multitenancy (MTX):** the draft store reads and writes through
+  `cds.run`, which follows `cds.context`, so a tenant's drafts are in the
+  tenant's database, and a draft id from another tenant finds nothing. The
+  session a roundtrip runs in is the tenant's and the user's.
+  `cap2ui5.Drafts` is part of the model, so a subscription deploys it into
+  the new tenant's database. `test/project/test/mtx.test.mjs` subscribes two
+  tenants of a project with `@sap/cds-mtxs` (SQLite, a database per tenant)
+  and checks this. HANA's HDI containers per tenant are not tested.
 
 ## Performance
 

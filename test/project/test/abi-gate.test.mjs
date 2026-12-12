@@ -10,7 +10,10 @@
 //
 // If it goes red after an upstream or transpiler update, the list below is
 // exactly what to look at. Keep it complete: a new abap.* or z2ui5_*$* use in
-// plugin/lib/ belongs in here.
+// plugin/lib/ belongs in here. The class format itself - registering a class,
+// reading a signature, a typed reference - goes through plugin/lib/abi.js,
+// which takes the runtime's own (srv/interop.mjs) where it has one; the last
+// test here holds the two equal.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -20,6 +23,8 @@ import { pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url);
 const { locate } = require("@cap2ui5/cds-plugin/lib/runtime");
 const { defineApp, t } = require("@cap2ui5/cds-plugin");
+const abi = require("@cap2ui5/cds-plugin/lib/abi");
+const { methodName } = abi;
 
 // --- the surface -----------------------------------------------------------
 // interface method -> the INPUT parameter names plugin/lib passes to it
@@ -304,26 +309,18 @@ test("z2ui5_if_client's METHODS carry what the client reads its signatures from 
   assert.deepEqual(required("NEST_VIEW_DISPLAY").sort(), ["ID", "METHOD_INSERT", "VAL"]);
 });
 
-test("the drafts pruning must keep are a public table on the app container - where the runtime prunes", (t) => {
-  // lib/app/before.js takes back the mark its up-front app_state_get_href( )
-  // leaves there (client->mo_action->mo_app->mt_draft_keep) - drafts.test.mjs
-  // holds what that is for; this holds the name
-  const a = abap.Classes["Z2UI5_CL_UI5_APP_CONT"].ATTRIBUTES.MT_DRAFT_KEEP;
-  if (!abap.Classes["Z2UI5_IF_UI5_DRAFT_STORE"].METHODS.PRUNE_CHAIN) return t.skip("no prune_chain( ) in this runtime");
-  assert.equal(a?.visibility, "U", "z2ui5_cl_ui5_app_cont->mt_draft_keep is public");
-  assert.equal(typeof a.type().array, "function", "a table");
-});
-
 test("the CDS draft store implements every method the runtime's interface declares", () => {
   // the framework calls the store through the interface, and a method it
   // adds - prune_chain( ) and touch( ) came with 1.151.0 - is a TypeError in
   // the middle of a roundtrip where the store lacks it
+  // - under the name lib/abi.js's methodName( ) gives it, which is the
+  // runtime's own where it publishes one
   const { ZCL_CDS_DRAFT_STORE } = require("@cap2ui5/cds-plugin/lib/draft-store.js");
-  const prefix = "z2ui5_if_ui5_draft_store$";
   const declared = Object.keys(abap.Classes["Z2UI5_IF_UI5_DRAFT_STORE"].METHODS).map((m) => m.toLowerCase()).sort();
-  const implemented = Object.getOwnPropertyNames(ZCL_CDS_DRAFT_STORE.prototype)
-    .filter((n) => n.startsWith(prefix)).map((n) => n.slice(prefix.length));
-  for (const method of declared) assert.ok(implemented.includes(method), `the store lacks ${method}( )`);
+  for (const method of declared) {
+    assert.equal(typeof ZCL_CDS_DRAFT_STORE.prototype[methodName("Z2UI5_IF_UI5_DRAFT_STORE", method)], "function",
+      `the store lacks ${method}( )`);
+  }
   // prune_chain( ) clamps to the shipped store's bounds, read from it - where
   // the runtime's interface has the method
   if (declared.includes("prune_chain")) {
@@ -355,4 +352,53 @@ test("the runtime package's entry point has what the plugin boots and serves thr
   assert.equal(typeof fw.z2ui5_cl_ui5_srv_draft.set_instance, "function");
   assert.equal(typeof fw.z2ui5_cl_ui5_app_cont.set_serializer, "function");
   assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].set_instance, "function");
+});
+
+test("an app's ATTRIBUTES are the class's: set once, and an instance with other fields is refused", () => {
+  const before = App.ATTRIBUTES;
+  new App();
+  assert.equal(App.ATTRIBUTES, before, "a new instance does not rewrite them");
+  let n = 0;
+  const Shifty = defineApp("ZCL_ABI_SHIFTY", class {
+    a = "";
+    constructor() { if (n++ > 0) this.b = 1; }
+    main() {}
+  });
+  assert.deepEqual(Object.keys(Shifty.ATTRIBUTES).sort(), ["A", "Z2UI5_IF_APP~ID_APP", "Z2UI5_IF_APP~ID_DRAFT"]);
+  assert.throws(() => new Shifty(), /every instance of an app has the same fields/);
+});
+
+test("lib/abi.js writes and reads the class format as the runtime's own interop does", async (ctx) => {
+  const file = path.join(locate().dir, "srv", "interop.mjs");
+  const fs = require("node:fs");
+  if (!fs.existsSync(file)) return ctx.skip("this runtime publishes no interop (srv/interop.mjs) - lib/abi.js's own is all there is");
+  const interop = await import(pathToFileURL(file).href);
+  const register = (name) => {
+    class Probe {}
+    abi.registerClass(Probe, { name, interfaces: ["z2ui5_if_app"], attributes: { mv_a: abi.attribute(t.string) }, replace: true });
+    return Probe;
+  };
+  const shape = (cls) => ({
+    name: cls.name, INTERNAL_TYPE: cls.INTERNAL_TYPE, INTERNAL_NAME: cls.INTERNAL_NAME,
+    IMPLEMENTED_INTERFACES: cls.IMPLEMENTED_INTERFACES, METHODS: cls.METHODS, STATIC_SUPER: cls.STATIC_SUPER,
+    ATTRIBUTES: Object.fromEntries(Object.entries(cls.ATTRIBUTES).map(([k, v]) => [k, { ...v, type: typeof v.type }])),
+  });
+  const plain = (ps) => ps.map((p) => ({ ...p, type: typeof p.type }));
+  const own = {
+    cls: shape(register("ZCL_ABI_OWN")),
+    params: plain(abi.parameters("Z2UI5_IF_CLIENT", "_EVENT")),
+    method: abi.methodName("Z2UI5_IF_APP", "MAIN"),
+  };
+  assert.equal(abi.bindAbi(interop), true);
+  try {
+    assert.equal(abi.published(), true);
+    const theirs = {
+      cls: shape(register("ZCL_ABI_OWN")),
+      params: plain(abi.parameters("Z2UI5_IF_CLIENT", "_EVENT")),
+      method: abi.methodName("Z2UI5_IF_APP", "MAIN"),
+    };
+    assert.deepEqual(own, theirs);
+  } finally {
+    abi.bindAbi(null);
+  }
 });

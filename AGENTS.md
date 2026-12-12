@@ -60,9 +60,16 @@ Count lines again before quoting a number.
   (`srv/host.d.ts`); what every host needs and is missing there is a change
   upstream. What stays here is what only CAP has: the user, the tenant, the
   database, the model.
-- **Every `abap.*` or `z2ui5_*$*` touchpoint in `plugin/lib/`, `agent/lib/` or
-  `abap2js/lib/` goes into `abi-gate.test.mjs`.** The transpiler's emission
-  format is not a published contract; that test is where a bump must fail.
+- **The transpiler's class format goes through `plugin/lib/abi.js`** -
+  registering a class (an app, the draft store, the exit), an attribute, a
+  method's signature or a parameter's box, a typed reference. It takes the
+  runtime's own (`srv/interop.mjs`, held there against what the transpiler
+  emits) and has the same functions for a runtime without them; no
+  `INTERNAL_NAME`, `ATTRIBUTES` or `METHODS[..].parameters` anywhere else.
+- **Every other `abap.*` or `z2ui5_*$*` touchpoint in `plugin/lib/`,
+  `agent/lib/` or `abap2js/lib/` goes into `abi-gate.test.mjs`.** The
+  transpiler's emission format is not a published contract; that test is
+  where a bump must fail.
 - **Everything assumed about `@sap/cds` beyond its documentation goes into
   `cap-abi.test.mjs`** - above all the shape of `cds.middlewares.before`,
   across all six auth kinds.
@@ -93,7 +100,16 @@ Count lines again before quoting a number.
   is also every return, and the one to render in.
 - **A QUERY answers inside a synchronous `main( )`, so it is asked BEFORE
   `main( )`** (`lib/app/before.js`) or kept by the client; **a CALL is
-  recorded and made after it** (`lib/app/flush.js`).
+  recorded and made after it** (`lib/app/flush.js`), and an error it throws
+  there names the line of `main( )` that made it.
+- **That synchronous part is closed.** Asked up front means asked on every
+  roundtrip, so only a query without a side effect and without I/O belongs
+  there. Anything else - a draft read (`get_app( id )`), a call that marks
+  something (`app_state_get_href( )`), whatever upstream adds that needs the
+  framework when it is called - is asynchronous: `pending(frameworkCall( ))`
+  in `lib/app/client.js`, awaited by the app, refused with that `await` named
+  when it is not. No undoing of an up-front call's side effect, no handle
+  that can be written but not read.
 - **`z2ui5_cl_ui5_view_builder` renders nothing itself**: it replays the app's
   chain against the transpiled class after `main( )`. Its one piece of own
   JavaScript, `escape_literal( )`, is pinned to the ABAP method.
@@ -130,11 +146,17 @@ unscoped npm name `cap2ui5` is a deprecated placeholder; write the command as
 `npx --no-install cap2ui5 abap2js`, never a bare `npx cap2ui5`.
 
 Every change a user would notice gets a line under `Unreleased` in that
-package's `CHANGELOG.md`, in the same pull request. **The packages are
-versioned in lockstep** (`packages.test.mjs`): the release PR bumps all three
-`package.json` files and moves the lines under the new version.
+package's `CHANGELOG.md`, in the same pull request. **Each package has its
+own version.** `@cap2ui5/abap2js` and `@cap2ui5/agent` name the plugin as a
+peer, a caret range `^x.y.z` that the workspace's plugin meets
+(`packages.test.mjs`) - while the plugin is 0.x, a minor release of it is a
+release of these two with the range that names it. A release PR bumps the packages it releases and moves their
+lines under the new version.
 
-A tag `v<version>` publishes all three (`.github/workflows/release.yml`) by
+A tag `<name>@<version>` - `cds-plugin@`, `abap2js@`, `agent@` - publishes
+that package, a tag `v<version>` every package at that version
+(`.github/workflows/release.yml`); a package whose peer range no published
+plugin meets, nor one the same tag publishes, is refused. Publishing is by
 trusted publishing - OIDC with provenance, no token - after lint, the suite
 and `consumer-test` ran against the PUBLISHED runtime the plugin pins. npm
 lets a package be pointed at a workflow only once it exists, so a package's

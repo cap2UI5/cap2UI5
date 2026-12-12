@@ -8,6 +8,59 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **A roundtrip is one transaction of the project's database.** The draft
+  and every row the app wrote through `cds.ql` commit together, and the
+  browser is answered only once they have: a roundtrip that fails - an app
+  that throws, a `main( )` given up after `timeout`, a framework error -
+  rolls back what the app wrote, and an `async main( )` that carries on after
+  its 504 cannot write any more ("Transaction is rolled back"). Before, every
+  statement committed on its own, so an app that inserted a row and then
+  threw left the row behind while its user saw an error.
+- **A roundtrip that waits gives the framework to the next one** - with a
+  runtime that has `outside( )` (abap2UI5 after 1.152.0). The draft store's
+  queries, an `async main( )` and the exit hooks run outside the framework's
+  one turn, so another user's roundtrip runs meanwhile instead of queueing
+  behind a slow query. On SQLite roundtrips still take turns - each is a
+  transaction, and SQLite has one connection. With 1.151.0 nothing changes.
+  After an `await` in `main( )`, `client.raw` goes back into the framework in
+  the roundtrip's own state; called once the roundtrip is answered, it
+  throws instead of touching another user's. The log's warning now names a
+  roundtrip that came in behind others and took a second or more
+  ("a roundtrip took ... ms behind ... other(s)").
+
+- **Breaking: `client.get_app( id )` and `client.app_state_get_href( )` are
+  asynchronous** - `await` them, in an `async main( )`. `get_app( id )` used
+  to answer a handle that could be written but not read, since the draft was
+  only loaded after `main( )`; awaited, the app is there, and its fields read
+  as well as write. `app_state_get_href( )` was asked before every `main( )`,
+  and the mark the framework sets with it - keep this draft, a link names it -
+  was taken back from the framework's internals afterwards; now it is asked
+  when the app asks. Unawaited, either one throws and says so, instead of
+  `[object Promise]` in a field.
+- **An error in a call made after `main( )` names the line that made it** -
+  "made by main( ) at srv/apps/my-app.js:12:7". The commands the client
+  records are made when `main( )` has returned, and their errors used to point
+  into the plugin.
+
+- **The plugin registers its classes through the runtime's `registerClass( )`**
+  where the runtime has one (abap2UI5 after 1.152.0): apps, the draft store
+  and the exit, their attributes, the signatures the client reads, the typed
+  references. The transpiler's class format is the runtime's to keep, tested
+  there against what the transpiler emits; `lib/abi.js` has the same
+  functions for 1.151.0. An app's attributes are the class's, read once when
+  it is defined - an instance with other fields than the first is refused,
+  where before the last instance built rewrote them for every other one.
+
+- **Multitenancy and the approuter are tested.** A project with
+  `@sap/cds-mtxs` and two subscribed tenants keeps each tenant's drafts in
+  the tenant's database, and a draft id from the other tenant finds nothing
+  (`mtx.test.mjs`). Behind a real `@sap/approuter` with an `xsuaa` route and
+  its CSRF protection on, the frontend fetches the token after the first
+  `403` and the roundtrip is answered (`approuter.e2e.mjs`, with the browser
+  test). The README said both only from reading the code.
+
 ### Fixed
 
 - **A draft written again under its id failed on PostgreSQL** with

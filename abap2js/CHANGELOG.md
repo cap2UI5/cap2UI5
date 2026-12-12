@@ -7,6 +7,18 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **Versioned on its own**, no longer in lockstep with `@cap2ui5/cds-plugin`.
+  It names the plugin as a peer `^0.8.0` - the plugin's minor it is built
+  and tested with, as `plugin/README.md` asks of any package built on it -
+  where it said `>=0.8.0`, which let npm pair it with a plugin minor that
+  may break it.
+- `client->app_state_get_href( )` and `client->get_app( id )` translate to an
+  awaited call, and `main( )` to an `async main( )` - the client answers them
+  asynchronously now (`@cap2ui5/cds-plugin`'s CHANGELOG). In a method other
+  than `main( )` they are refused.
+
 ### Added
 
 - The package. The translator and the `cap2ui5 abap2js` command were part of

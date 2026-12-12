@@ -94,8 +94,7 @@ function fieldsOf(obj, path = []) {
     const here = [...path, k];
     if (here.length > MAX_DEPTH) {
       // Reported by the PATH, not by a message wrapped once per level: the
-      // path says `order.customer.self.self.…`, which names the cycle, where
-      // nine nested prefixes only said that something went wrong nine times.
+      // path says `order.customer.self.self.…`, which names the cycle.
       throw new Error(
         `${here.join(".")} is nested more than ${MAX_DEPTH} levels deep. ` +
           `If that is a cycle - an object that contains itself - it cannot be a ` +
@@ -155,8 +154,8 @@ function pointerOf(box, shape) {
 
 // A field's INITIAL VALUE, for the rows make( ) cannot carry: a table's shape
 // comes from its first row, and make( ) is also what RTTI and the deserializer
-// construct from, so it builds every table empty - which silently dropped the
-// rows a field initializer listed. They are written in constructor_( ), not in
+// construct from, so it builds every table empty - and the rows a field
+// initializer lists would be lost. They are written in constructor_( ), not in
 // the JavaScript constructor, because that is the one the draft restore skips:
 // it creates the instance with `new` alone, as ABAP deserializes an object
 // without its constructor, and then APPENDS the stored rows - so rows written

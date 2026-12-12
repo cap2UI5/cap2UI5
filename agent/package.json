@@ -39,7 +39,7 @@
   },
   "peerDependencies": {
     "@sap/cds": ">=9",
-    "@cap2ui5/cds-plugin": ">=0.8.0"
+    "@cap2ui5/cds-plugin": "^0.8.0"
   },
   "dependencies": {
     "express": "^4.22.1 || ^5"

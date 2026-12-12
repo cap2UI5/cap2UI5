@@ -387,6 +387,38 @@ ENDCLASS.
   assert.match(e.message, /^zcl_js_windowed\.clas\.abap:12:\d+ - z2ui5_if_client has no method window_bind_tab\b/);
 });
 
+test("app_state_get_href( ) and get_app( id ) are awaited, in an async main( ) - and refused in a method of its own", () => {
+  const src = (main, helper = "") => `CLASS zcl_js_linked DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES z2ui5_if_app.
+    DATA link TYPE string.
+    DATA client TYPE REF TO z2ui5_if_client.
+  PROTECTED SECTION.
+  PRIVATE SECTION.
+    METHODS on_event.
+ENDCLASS.
+CLASS zcl_js_linked IMPLEMENTATION.
+  METHOD z2ui5_if_app~main.
+    me->client = client.
+    ${main}
+  ENDMETHOD.
+  METHOD on_event.
+    ${helper}
+  ENDMETHOD.
+ENDCLASS.
+`;
+  const { code } = abap2js(src("link = client->app_state_get_href( )."), { file: "zcl_js_linked.clas.abap" });
+  assert.match(code, /^ {2}async main\(client\) \{$/m);
+  assert.match(code, /this\.link = \(await client\.app_state_get_href\(\)\);/);
+  assert.doesNotMatch(code, /async on_event/);
+  const e = (() => {
+    try { abap2js(src("", "link = client->app_state_get_href( )."), { file: "zcl_js_linked.clas.abap" }); } catch (x) { return x; }
+    return assert.fail("translated");
+  })();
+  assert.ok(e instanceof Abap2jsError, String(e));
+  assert.match(e.message, /^zcl_js_linked\.clas\.abap:16:\d+ - app_state_get_href\( \) answers asynchronously in cap2UI5 - call it in main\( \)/);
+});
+
 test("itab[ n ] is the row at an index, counted from 1 - a row by key is refused", () => {
   const cls = (body) => `CLASS zcl_js_tabexpr DEFINITION PUBLIC.
   PUBLIC SECTION.

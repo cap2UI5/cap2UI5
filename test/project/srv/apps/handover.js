@@ -3,9 +3,9 @@
 // does between NEW and nav_app_call( ) - and client.nav_app_leave( { r_data } )
 // returns data the caller reads as client.get( ).r_event_data, typed, so an
 // ABAP caller could ASSIGN it as well. Or the called app writes a field of
-// the caller itself, reached with client.get_app( id ), as abap2UI5's sample
-// 025 does. The caller also reads client->get( ) and the link to its app
-// state. handover.test.mjs drives it.
+// the caller itself, reached with await client.get_app( id ), as abap2UI5's
+// sample 025 does. The caller also reads client->get( ) and the link to its
+// app state - asynchronous too. handover.test.mjs drives it.
 const { defineApp } = require("@cap2ui5/cds-plugin");
 
 defineApp("ZCL_JS_HANDOVER", class {
@@ -15,7 +15,7 @@ defineApp("ZCL_JS_HANDOVER", class {
   link = "";
   backend_event = "";                 // set by the called app, through client.get_app( id )
 
-  main(client) {
+  async main(client) {
     if (client.check_on_event("EDIT")) {
       client.nav_app_call("ZCL_JS_HANDOVER_FORM", { product: "Notebook", quantity: 2, mode: "edit" });
       return;
@@ -27,6 +27,17 @@ defineApp("ZCL_JS_HANDOVER", class {
     if (client.check_on_event("INFO")) {
       const got = client.get();
       this.where = `${got.s_config.pathname}|${got.s_draft.id ? "draft" : "no draft"}|${got.event}`;
+      this.link = await client.app_state_get_href();
+      return;
+    }
+    if (client.check_on_event("LINK_EARLY")) {
+      // asked while main( ) holds the turn, awaited after it gave it away
+      const link = client.app_state_get_href();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      this.link = await link;
+      return;
+    }
+    if (client.check_on_event("LINK_UNAWAITED")) {
       this.link = client.app_state_get_href();
       return;
     }
@@ -57,22 +68,27 @@ defineApp("ZCL_JS_HANDOVER_FORM", class {
   quantity = 0;
   mode = "view";
 
-  main(client) {
+  async main(client) {
     if (client.check_on_event("CONFIRM")) {
       client.nav_app_leave({ event: "CONFIRMED", r_data: { product: this.product, quantity: this.quantity } });
       return;
     }
     if (client.check_on_event("BACK_WITH_EVENT")) {
-      // abap2UI5's sample 025, line for line
-      const app_back = client.get_app(client.get().s_draft.id_prev_app_stack);
+      // abap2UI5's sample 025, line for line - but for the await
+      const app_back = await client.get_app(client.get().s_draft.id_prev_app_stack);
       app_back.backend_event = "FORM_LEFT";
       client.nav_app_leave(app_back);
       return;
     }
     if (client.check_on_event("READ_BACK")) {
-      // what get_app( id ) answers can be written, not read: it is loaded after main( )
+      const app_back = await client.get_app(client.get().s_draft.id_prev_app_stack);
+      client.message_toast_display(`the caller holds ${app_back.where || "nothing"} and ${app_back.backend_event || "no event"}`);
+      return;
+    }
+    if (client.check_on_event("BACK_UNAWAITED")) {
       const app_back = client.get_app(client.get().s_draft.id_prev_app_stack);
-      client.message_box_display(app_back.returned);
+      app_back.backend_event = "FORM_LEFT";
+      client.nav_app_leave(app_back);
       return;
     }
     if (client.check_on_navigated()) {

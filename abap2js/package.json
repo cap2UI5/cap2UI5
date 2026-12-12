@@ -38,7 +38,7 @@
     "node": ">=22"
   },
   "peerDependencies": {
-    "@cap2ui5/cds-plugin": ">=0.8.0"
+    "@cap2ui5/cds-plugin": "^0.8.0"
   },
   "dependencies": {
     "@abaplint/core": "^2.120.60"

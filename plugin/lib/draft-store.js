@@ -1,25 +1,28 @@
 // A z2ui5_if_ui5_draft_store implementation over a CDS entity.
 //
-// This is Naht 1 used for what it was built for. The framework calls the
-// methods of the interface - every one of them, which abi-gate.test.mjs holds,
-// since a method the framework adds and this class lacks is a TypeError in
-// the middle of a roundtrip; where they put the rows is the host's business, and here that
-// is cap2ui5.Drafts - an ordinary CAP entity, so the drafts share the project's
-// database, transactions and authorization with every other service.
-//
-// Async is fine: the transpiled ABAP awaits every call, which is precisely what
-// a hand-written port could not do (its transpiled code is synchronous, so its
-// store had to be too - see the port's dual-store note).
+// The framework calls the methods of the interface - every one of them,
+// which abi-gate.test.mjs holds, since a method the framework adds and this
+// class lacks is a TypeError in the middle of a roundtrip. Where the rows go
+// is the host's business: here cap2ui5.Drafts, an ordinary CAP entity, so
+// the drafts share the project's database, transactions and authorization
+// with every other service. The transpiled ABAP awaits every call, so the
+// store is async.
 const cds = require("@sap/cds");
+const { outside } = require("./turn");
+const { parameterBox } = require("./abi");
 const { INSERT, SELECT, UPDATE, DELETE } = cds.ql;
 
-const IF = () => abap.Classes["Z2UI5_IF_UI5_DRAFT_STORE"];
+/** A query of the store, run without the turn in the framework (lib/turn.js):
+ *  the next roundtrip may use the framework while this one waits for its
+ *  database - in this roundtrip's transaction, which cds.context carries. */
+const run = (query) => outside(() => cds.run(query));
+
 const S = (v = "") => new abap.types.String().set(v);
 
 /** A correctly typed value for one interface parameter, built from the
- *  interface's own METHODS map rather than hand-rolled - so it cannot drift
+ *  interface's own signature rather than hand-rolled - so it cannot drift
  *  from the ABAP declaration. */
-const typed = (method, param) => IF().METHODS[method].parameters[param].type();
+const typed = (method, param) => parameterBox("Z2UI5_IF_UI5_DRAFT_STORE", method, param);
 
 function notFound() {
   return new abap.Classes["Z2UI5_CX_UI5_UTIL_ERROR"]().constructor_({
@@ -56,7 +59,7 @@ const who = () => {
 const DEFAULT_EXP_HOURS = 4;
 async function expiryHours() {
   try {
-    const cfg = abap.Classes["Z2UI5_IF_UI5_EXIT"].METHODS["SET_CONFIG_HTTP_POST"].parameters["CS_CONFIG"].type();
+    const cfg = parameterBox("Z2UI5_IF_UI5_EXIT", "SET_CONFIG_HTTP_POST", "CS_CONFIG");
     const exit = (await abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].get_instance()).get();
     await exit.z2ui5_if_ui5_exit$set_config_http_post({ cs_config: cfg });
     const h = Number(cfg.get().draft_exp_time_in_hours.get());
@@ -71,16 +74,12 @@ async function expiryHours() {
  *  integers come back as text (cds.features.count_as_string, PostgreSQL's
  *  bigint) - hence Number( ). */
 async function count(query) {
-  const r = await cds.run(query);
+  const r = await run(query);
   return new abap.types.Integer().set(Number(r?.n ?? 0));
 }
 
+/** registered as an ABAP class at boot - lib/runtime.js */
 class ZCL_CDS_DRAFT_STORE {
-  static INTERNAL_TYPE = "CLAS";
-  static INTERNAL_NAME = "ZCL_CDS_DRAFT_STORE";
-  static ATTRIBUTES = {};
-  static METHODS = {};
-  static IMPLEMENTED_INTERFACES = ["Z2UI5_IF_UI5_DRAFT_STORE"];
   async constructor_() { return this; }
 
   async z2ui5_if_ui5_draft_store$create(INPUT) {
@@ -97,30 +96,28 @@ class ZCL_CDS_DRAFT_STORE {
     const { Drafts } = cds.entities("cap2ui5");
     // The row decides BEFORE anything is written: none - a fresh id - is an
     // INSERT, the caller's own is an UPDATE, anybody else's is "not found".
-    // The shipped ABAP store inserts first and updates on a key collision;
-    // here that broke on PostgreSQL, which aborts the transaction a failed
-    // INSERT ran in, so the SELECT that was to tell a collision from another
-    // error failed as well (drafts.test.mjs). One primary-key read per click
-    // buys a store that behaves the same on every database.
-    const existing = await cds.run(SELECT.one.from(Drafts).columns("owner").where({ id: row.id }));
+    // Not INSERT first and UPDATE on a key collision, as the shipped ABAP
+    // store does: PostgreSQL aborts the transaction a failed INSERT ran in
+    // (drafts.test.mjs). One primary-key read per click buys a store that
+    // behaves the same on every database.
+    const existing = await run(SELECT.one.from(Drafts).columns("owner").where({ id: row.id }));
     if (!existing) {
-      await cds.run(INSERT.into(Drafts).entries(row));
+      await run(INSERT.into(Drafts).entries(row));
       return;
     }
     if (existing.owner !== row.owner) throw await notFound();
     // `owner` in the WHERE as well: between the SELECT and here the row could
     // have changed hands, and a write must not cross that.
-    await cds.run(UPDATE(Drafts).set(row).where({ id: row.id, owner: row.owner }));
+    await run(UPDATE(Drafts).set(row).where({ id: row.id, owner: row.owner }));
   }
 
   async #read(id) {
     const { Drafts } = cds.entities("cap2ui5");
-    const r = await cds.run(SELECT.one.from(Drafts).where({ id: String(id).trim() }));
+    const r = await run(SELECT.one.from(Drafts).where({ id: String(id).trim() }));
     if (!r) throw await notFound();
     // `r.owner !== who()`, not `r.owner && r.owner !== who()`: a row with no
-    // owner belongs to NOBODY, not to everybody. Under the old condition a
-    // Drafts row whose owner was NULL or "" was served to every caller that
-    // presented its id - measured: bob was handed alice's draft.
+    // owner (NULL or "") belongs to NOBODY, not to everybody who presents
+    // its id.
     if (r.owner !== who()) throw await notFound();               // fail closed, same error
     return r;
   }
@@ -146,7 +143,7 @@ class ZCL_CDS_DRAFT_STORE {
 
   async z2ui5_if_ui5_draft_store$check_exists(INPUT) {
     const { Drafts } = cds.entities("cap2ui5");
-    const r = await cds.run(
+    const r = await run(
       SELECT.one.from(Drafts).columns("id", "owner").where({ id: String(INPUT.id.get()).trim() }));
     const ok = !!r && r.owner === who();          // an ownerless row is nobody's - see #read
     return new abap.types.Character(1).set(ok ? "X" : " ");
@@ -194,15 +191,15 @@ class ZCL_CDS_DRAFT_STORE {
       for (let depth = 1; depth < window; depth++) {
         if (ends(id)) return;
         seen.add(id);
-        const row = await cds.run(SELECT.one.from(Drafts).columns("id_prev").where({ id, owner }));
+        const row = await run(SELECT.one.from(Drafts).columns("id_prev").where({ id, owner }));
         if (!row) return;                          // gone already, or not this user's
         id = String(row.id_prev ?? "").trim();
       }
       if (ends(id)) return;
-      const named = await cds.run(SELECT.one.from(Drafts).columns("id")
+      const named = await run(SELECT.one.from(Drafts).columns("id")
         .where({ owner }).and({ id_prev_app: id, or: { id_prev_app_stk: id } }));
       if (named) return;
-      await cds.run(DELETE.from(Drafts).where({ id, owner }));
+      await run(DELETE.from(Drafts).where({ id, owner }));
     } catch (e) {
       cds.log("cap2ui5").warn("prune_chain left the chain as it is:", e);
     }
@@ -215,7 +212,7 @@ class ZCL_CDS_DRAFT_STORE {
   async z2ui5_if_ui5_draft_store$touch(INPUT) {
     try {
       const { Drafts } = cds.entities("cap2ui5");
-      await cds.run(UPDATE(Drafts).set({ createdAt: new Date().toISOString() })
+      await run(UPDATE(Drafts).set({ createdAt: new Date().toISOString() })
         .where({ id: String(INPUT.id.get()).trim(), owner: who() }));
     } catch (e) {
       cds.log("cap2ui5").warn("touch left the draft's age as it is:", e);
@@ -257,7 +254,7 @@ async function purge({ hours, now = new Date() } = {}) {
       "(cds.requires.cap2ui5: false), or the model is not loaded yet");
   }
   const cutoff = new Date(now.getTime() - (hours ?? await expiryHours()) * 3600 * 1000).toISOString();
-  return Number(await cds.run(DELETE.from(Drafts).where({ createdAt: { "<": cutoff } }))) || 0;
+  return Number(await run(DELETE.from(Drafts).where({ createdAt: { "<": cutoff } }))) || 0;
 }
 
 module.exports = { ZCL_CDS_DRAFT_STORE, purge };

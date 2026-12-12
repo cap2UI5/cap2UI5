@@ -42,13 +42,8 @@ jobs:
 
       # ---- upstream's runtime ---------------------------------------------
       # A SEPARATE checkout: `npm run auto_downport` rewrites src/ in place.
-      #
-      # `main` since abap2UI5#2772 merged (2026-09-20, e75cfd7). It used to be
-      # the personal branch carrying the four seams, and that was a debt this
-      # comment tracked - a debt that came due the moment the PR merged and
-      # GitHub deleted the branch, because the checkout below would then have
-      # resolved to nothing, or worse, to whatever was later pushed under that
-      # name.
+      # A branch name, never a personal branch: once it is deleted the
+      # checkout resolves to nothing, or to whatever is pushed under the name.
       - if: inputs.runtime_version == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,6 +113,13 @@ jobs:
           name: runtime
           path: runtime
 
+      # The plugin pins an exact @abap2ui5/node-runtime; a runtime built from
+      # upstream's main carries another version, and npm would nest the pinned
+      # one from the registry under plugin/ and test THAT. The pin follows the
+      # runtime under test (packages.test.mjs checks what the plugin resolves).
+      - name: the plugin's runtime is the one under test
+        run: npm pkg set "dependencies.@abap2ui5/node-runtime=$(node -p "require('./runtime/package.json').version")" --workspace plugin
+
       # ---- the versions under test ------------------------------------------
       # Through the environment, not interpolated into the script text (see
       # above). @cap-js/sqlite follows the cds major: 2.x is the one for cds 9.
@@ -137,7 +139,8 @@ jobs:
         run: |
           node -p "['node ' + process.version,
             '@sap/cds ' + require('@sap/cds/package.json').version,
-            '@cap-js/sqlite ' + require('@cap-js/sqlite/package.json').version].join(', ')"
+            '@cap-js/sqlite ' + require('@cap-js/sqlite/package.json').version,
+            '@abap2ui5/node-runtime ' + require(require.resolve('@abap2ui5/node-runtime/package.json', { paths: ['plugin'] })).version].join(', ')"
       - run: npm run lint
       # the agent endpoint's vendored snapshot code against abap2UI5/mcp-server
       # at the commit it records (plugin/lib/agent/vendor/source.json, ADR-009)
@@ -181,9 +184,8 @@ jobs:
   # version), so a framework fix shows here as soon as it merges.
   # The draft store on PostgreSQL. SQLite forgives what PostgreSQL does not:
   # a failed statement aborts the transaction it ran in, raw SQL meets
-  # another dialect, and column names come back lower case. The store's
-  # INSERT-then-UPDATE on a key collision passed on SQLite for its whole life
-  # and failed here on the first run. `npm run test:postgres` is the suite
+  # another dialect, and column names come back lower case.
+  # `npm run test:postgres` is the suite
   # less the three files that start projects without a PostgreSQL driver or
   # wait for SQLite's own error text (test/project/package.json).
   postgres:
@@ -222,6 +224,9 @@ jobs:
       # postgres kind - its SQL dialect included - only from a package the
       # project lists
       - run: npm pkg set "dependencies.@cap-js/postgres=^3" --workspace test/project
+      # as in the job ci
+      - name: the plugin's runtime is the one under test
+        run: npm pkg set "dependencies.@abap2ui5/node-runtime=$(node -p "require('./runtime/package.json').version")" --workspace plugin
       - run: npm install --no-audit --no-fund
       - run: npm run test:postgres
 
