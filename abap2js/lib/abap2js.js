@@ -112,6 +112,21 @@ const jsString = (s) => JSON.stringify(s).replace(/\u2028/g, "\\u2028").replace(
  *  string. Where a boolean is expected, 'X' and ' ' are abap_true/false. */
 function literalJs(n, expected, fail) {
   const s = text(n).trim();
+  // a TYPE n or c takes the literal as ABAP fits it: '5' into n LENGTH 3 is
+  // '005', 'abcd' into c LENGTH 3 'abc' - a constant or DEFAULT kept it as written
+  // (a number into a c is right-aligned by ABAP: stored( ) refuses it)
+  if (expected?.k === "numc" || (expected?.k === "char" && !/^-?\d+$/.test(s))) {
+    const len = expected.length;
+    let v = /^-?\d+$/.test(s) ? String(Math.abs(Number(s))) : null;
+    if (v === null) {
+      if (s.startsWith("`") && s.endsWith("`")) v = s.slice(1, -1).replace(/``/g, "`");
+      else if (s.startsWith("'")) v = s.slice(1, s.lastIndexOf("'")).replace(/''/g, "'");
+      else fail(`the literal ${s} is not supported`);
+    }
+    if (expected.k === "char") return jsString(v.slice(0, len).replace(/ +$/, ""));
+    if (!/^\d*$/.test(v.trim())) fail(`${s} into a TYPE n - ABAP keeps only its digits`);
+    return jsString(v.trim().padStart(len, "0").slice(-len));
+  }
   if (/^-?\d+$/.test(s.replace(/\s+/g, ""))) {
     // 010 is ten in ABAP - and an octal literal JavaScript refuses in a class body
     const num = s.replace(/\s+/g, "").replace(/^(-?)0+(?=\d)/, "$1");
@@ -166,6 +181,62 @@ function parse(source, file) {
   return af;
 }
 
+/** The source with every name lowercase: ABAP names are not case-sensitive,
+ *  JavaScript's are - `ls-Name` and `ls-name` were two properties, and a
+ *  parameter declared IV_FIRST was another than the iv_first a call named.
+ *  Literals ('…', `…`, the text of |…|) and comments keep their case; the
+ *  length of every line is kept, so a refusal's row and column still hold. */
+function lowerNames(src) {
+  let out = "";
+  let i = 0;
+  const n = src.length;
+  // modes: a stack of "code" | "template"; code inside a template ends at its }
+  const stack = ["code"];
+  let lineStart = true;
+  while (i < n) {
+    const c = src[i];
+    const mode = stack[stack.length - 1];
+    if (mode === "template") {
+      if (c === "\\" && i + 1 < n) { out += c + src[i + 1]; i += 2; continue; }
+      if (c === "|") { stack.pop(); out += c; i++; continue; }
+      if (c === "{") { stack.push("code"); out += c; i++; continue; }
+      out += c; i++;
+      continue;
+    }
+    if (c === "\n") { out += c; i++; lineStart = true; continue; }
+    if (lineStart && c === "*") {
+      const end = src.indexOf("\n", i);
+      const stop = end < 0 ? n : end;
+      out += src.slice(i, stop); i = stop;
+      continue;
+    }
+    lineStart = false;
+    if (c === '"') {
+      const end = src.indexOf("\n", i);
+      const stop = end < 0 ? n : end;
+      out += src.slice(i, stop); i = stop;
+      continue;
+    }
+    if (c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === c) {
+          if (src[j + 1] === c) { j += 2; continue; }
+          break;
+        }
+        if (src[j] === "\n") break;
+        j++;
+      }
+      out += src.slice(i, j + 1); i = j + 1;
+      continue;
+    }
+    if (c === "|") { stack.push("template"); out += c; i++; continue; }
+    if (c === "}" && stack.length > 1) { stack.pop(); out += c; i++; continue; }
+    out += c.toLowerCase(); i++;
+  }
+  return out;
+}
+
 // -------------------------------------------------------------------- types
 //
 // { k: "string" | "int" | "float" | "bool" | "xstring" | "date" | "time" }
@@ -203,7 +274,7 @@ const isArith = (src) => src.getChildren().some((p) => !isToken(p) && kind(p) ==
 /** Why a TYPE p calculated cannot be printed with the p's decimals */
 const CALCULATED = "its decimals are ABAP's calculation type's";
 /** js, or js in parentheses where a method call on it would bind to its last part */
-const wrapJs = (js) => (/^[\w$.]+(\(\))?$|^"[^"]*"$/.test(js) ? js : `(${js})`);
+const wrapJs = (js) => (/^(?!\d)[\w$.]+(\(\))?$|^"[^"]*"$/.test(js) ? js : `(${js})`);   // a number is wrapped: 42.length is a syntax error
 const sized = (name, length, decimals) => {
   if (name === "c") return { k: "char", length: length ?? 1 };
   if (name === "n") return { k: "numc", length: length ?? 1 };
@@ -496,7 +567,7 @@ const SORTED = "a SORTED or HASHED table is not supported - ABAP keeps its rows 
 // ------------------------------------------------------ the module, emitted
 function abap2js(source, options = {}) {
   const file = options.file ? path.basename(options.file) : classFile(source);
-  const af = parse(source, file);
+  const af = parse(lowerNames(source), file);
   const lib = options.library ?? library(options.lib);
   if (!lib.frameworkFound) {
     throw new Abap2jsError("@abap2ui5/node-runtime carries no downport/ - the client's ABAP types are read from there", file);
@@ -1193,7 +1264,7 @@ class MethodGen {
     const inline = target.findDirectExpression(E.InlineData);
     if (inline) {
       const name = lc(text(inline.findFirstExpression(E.Field)));
-      const type = this.typeOfSource(source);
+      const type = this.charLiteralType(source) ?? this.typeOfSource(source);
       if (type.k === "packed" && source.getChildren().some((c) => !isToken(c) && kind(c) === "ArithOperator")) {
         this.fail("DATA( ) = arithmetic on a TYPE p is not supported - the type ABAP gives it is its calculation type's, not a JavaScript number", s);
       }
@@ -1203,6 +1274,11 @@ class MethodGen {
       return `${this.reassigned.has(name) ? "let" : "const"} ${jsName(name)}${gap}= ${value};`;
     }
     const t = this.target(target);
+    // &&= appended past a TYPE c or n's length, where ABAP cuts it
+    if (opText === "&&=" && ["char", "numc"].includes(t.type?.k)) {
+      this.fail(`&&= on a TYPE ${t.type.k === "char" ? "c" : "n"} is not supported - ABAP cuts the result to its length; ` +
+        "write x = x && …", s);
+    }
     // an attribute's write is a copy already (lib/app/proxy.js)
     let value = this.source(source, t.type, !t.attribute);
     if (jsOp === "=") {
@@ -1218,6 +1294,13 @@ class MethodGen {
       if (!literal) value = this.operandAs("arith", this.typeOfSource(source), value, source);
       if (t.type?.k === "int" && ["packed", "float"].includes(this.typeOfSource(source).k)) {
         this.fail(`${opText} of a TYPE p or f on an integer is not supported - ABAP rounds the result`, s);
+      }
+      // a text is a decimal number in ABAP's calculation, rounded into the
+      // integer: `i *= '1.5'` is 8 for 5 - the literal was rounded to 2 first
+      if (t.type?.k === "int" && ["string", "char"].includes(this.typeOfSource(source).k) && !t.attribute && !t.component) {
+        const number = literal ? this.source(source, { k: "float" }) : value;
+        this.g.helpers.add("roundP");
+        return `${t.js}${gap}= _roundP(${t.js} ${jsOp[0]} ${wrapJs(number)}, 0);`;
       }
       // a TYPE p local is a JavaScript number: 0.1 + 0.2 is kept to the decimals
       if (t.type?.k === "packed" && !t.attribute && !t.component && opText !== "&&=") {
@@ -1272,6 +1355,11 @@ class MethodGen {
       }
       case "int":
         if (st.k === "numc") return `Number(${js})`;
+        // a text in the calculation makes it a decimal number, which ABAP rounds into the integer
+        if (st.text) {
+          this.g.helpers.add("roundP");
+          return `_roundP(${js}, 0)`;
+        }
         if (!literal && (["packed", "float"].includes(st.k) || TEXT.has(st.k))) refuse("ABAP rounds it to an integer");
         if (["date", "time"].includes(st.k)) refuse("ABAP counts days or seconds");
         return js;
@@ -1394,6 +1482,12 @@ class MethodGen {
     if (target) {
       const inline = target.findFirstExpression(E.InlineData);
       const name = lc(text((inline ?? target).findFirstExpression(E.Field) ?? target));
+      // only a local is the loop's variable: an attribute was a name that is
+      // not declared, me->mv a loop over `me`, ls-b replaced the whole of ls
+      const into = target.findFirstExpression(E.Target);
+      if (!inline && (!into || into.getChildren().length !== 1 || !this.locals.has(name))) {
+        this.fail("LOOP AT … INTO an attribute or a component is not supported - loop INTO a local, and assign it", s);
+      }
       if (inline) this.locals.set(name, { name, js: jsName(name), type: tabType.row ?? { k: "unknown" } });
       variable = jsName(name);
       // INTO is a copy of the row: a write to the row variable must not reach
@@ -1456,12 +1550,24 @@ class MethodGen {
     const targetNode = s.findDirectExpression(E.Target) ?? s.findDirectExpression(E.SimpleTarget);
     const sources = s.findDirectExpression(E.Source) ?? s.findDirectExpression(E.SimpleSource4);
     const lines = hasWord(s, "lines");
+    const words = s.getChildren().filter(isToken).map((c) => lc(text(c)));
+    // LINES OF … FROM / TO: the FROM's value was taken for the table, and TO ignored
+    if (lines && (words.includes("from") || words.filter((w) => w === "to").length > (kind(s) === "Append" ? 1 : 0))) {
+      this.fail(`${kind(s) === "Append" ? "APPEND" : "INSERT"} LINES OF … FROM / TO is not supported yet`, s);
+    }
+    // INSERT wa INTO itab - without TABLE - inserts before the current LOOP row in ABAP, not at the end
+    if (kind(s) !== "Append" && words.includes("into") && !words.includes("table")) {
+      this.fail("INSERT … INTO itab without TABLE is not supported - it inserts before the row a LOOP is on; " +
+        "use INSERT … INTO TABLE or APPEND", s);
+    }
     const t = this.target(targetNode);
     if (t.type?.sorted) this.fail(SORTED, s);
     if (!sources && !hasWord(s, "initial")) this.fail(`this ${kind(s).toUpperCase()} is not supported yet`, s);
     if ((hasWord(s, "initial") || lines) && t.type?.k !== "table") this.fail(`${kind(s).toUpperCase()} into a table whose type this translation cannot see`, s);
     // APPEND INITIAL LINE: a row of the table's type, initial
-    const v = sources ? this.source(sources, lines ? t.type : t.type?.row, !t.attribute) : this.g.initial(t.type.row, "plain", s);
+    let v = sources ? this.source(sources, lines ? t.type : t.type?.row, !t.attribute) : this.g.initial(t.type.row, "plain", s);
+    // a row of scalars takes the value as ABAP's MOVE converts it: APPEND lv TO a string_table appends text
+    if (sources && !lines && SCALAR.has(t.type?.row?.k)) v = this.stored(t.type.row, sources, v, s);
     if (t.component) this.fail("an INSERT into a component of an attribute is not supported yet", s);
     if (t.js.startsWith("this.")) return `${t.js} = [...${t.js}, ${lines ? "..." : ""}${v}];`;
     return `${t.js}.push(${lines ? "..." : ""}${v});`;
@@ -1953,6 +2059,22 @@ class MethodGen {
     const ps = def.importing;
     if (!inner.length) return "()";
     const node = inner[0];
+    // an abap_bool parameter is true / false here: a character "X" passed to
+    // it stayed "X", and `iv = abap_true` in the method never held
+    const boolArg = (p, src) => {
+      if (p?.type?.k === "bool" && src && !isLiteral(src) && this.typeOfSource(src).k !== "bool") {
+        this.fail(`a value that is no abap_bool passed to ${p.name}, an abap_bool, is not supported - ` +
+          "ABAP keeps the value, and only 'X' is abap_true; pass xsdbool( … )", src);
+      }
+    };
+    if (kind(node) === "Source") {
+      boolArg(ps.length === 1 ? ps[0] : ps.find((p) => lc(p.name) === ps.preferred) ?? ps.find((p) => !p.optional), node);
+    } else {
+      for (const p of node.findAllExpressions(A().Expressions.ParameterS)) {
+        const name = lc(text(p.findDirectExpression(A().Expressions.ParameterName)));
+        boolArg(ps.find((x) => lc(x.name) === name), p.findDirectExpression(A().Expressions.Source));
+      }
+    }
     if (kind(node) === "Source") {
       if (ps.length === 1) return `(${this.source(node, ps[0].type, "value")})`;
       const pref = ps.find((p) => lc(p.name) === ps.preferred) ?? ps.find((p) => !p.optional);
@@ -2106,7 +2228,7 @@ class MethodGen {
         const cond = this.cond(parts[i + 1]);
         const then = parts[i + 3];
         firstType ??= this.typeOfSource(then);
-        out += `${i ? `${brk || " "}: ` : ""}${cond} ? ${this.source(then, expected ?? firstType, copy)}`;
+        out += `${i ? `${brk || " "}: ` : ""}${cond} ? ${this.branch(then, expected ?? firstType, copy)}`;
         i += 3;
       } else if (w === "else") {
         els = { tok: p, src: parts[i + 1] };
@@ -2117,7 +2239,7 @@ class MethodGen {
     }
     const t = expected ?? firstType;
     const brk = els ? this.g.breakAt(els.tok.get()) : "";
-    const elseJs = els ? this.source(els.src, t, copy) : this.fallback(t, node);
+    const elseJs = els ? this.branch(els.src, t, copy) : this.fallback(t, node);
     return `${out}${brk || " "}: ${elseJs})`;
   }
   switchExpr(node, expected, copy = false) {
@@ -2140,10 +2262,17 @@ class MethodGen {
       const w = lc(text(p));
       if (w === "when") {
         const brk = this.g.breakAt(p.get());
-        const when = this.source(parts[i + 1], subjectType);
+        // compared as CASE compares: a number and a text as numbers
+        const value = parts[i + 1];
+        const vt = this.typeOfSource(value);
+        if (TEXT.has(subjectType.k) && NUMERIC.has(vt.k)) {
+          this.fail("a number in a WHEN of a SWITCH on a text is not supported - ABAP compares the text as a number", value);
+        }
+        const when = NUMERIC.has(subjectType.k) && TEXT.has(vt.k) && !isLiteral(value)
+          ? `Number(${this.source(value)})` : this.source(value, subjectType);
         const then = parts[i + 3];
         firstType ??= this.typeOfSource(then);
-        out += `${first ? "" : `${brk || " "}: `}${subject} === ${when} ? ${this.source(then, expected ?? firstType, copy)}`;
+        out += `${first ? "" : `${brk || " "}: `}${subject} === ${when} ? ${this.branch(then, expected ?? firstType, copy)}`;
         first = false;
         i += 3;
       } else if (w === "else") {
@@ -2155,10 +2284,43 @@ class MethodGen {
     }
     const t = expected ?? firstType;
     const brk = els ? this.g.breakAt(els.tok.get()) : "";
-    const elseJs = els ? this.source(els.src, t, copy) : this.fallback(t, node);
+    const elseJs = els ? this.branch(els.src, t, copy) : this.fallback(t, node);
     const js = `${out}${brk || " "}: ${elseJs})`;
     if (simple) return js;
     return /\bawait\b/.test(js) ? `(await (async (_switch) => ${js})(${subjectJs}))` : `((_switch) => ${js})(${subjectJs})`;
+  }
+  /** The type DATA( ) takes from a '…' literal: TYPE c of its length, not a
+   *  string - `DATA(lv) = 'A'. lv = 'EDIT'.` keeps 'E' in ABAP. So does a
+   *  COND # / SWITCH # whose first THEN is one. null for anything else. */
+  charLiteralType(src) {
+    const quote = (n) => {
+      const parts = n?.getChildren() ?? [];
+      if (parts.length !== 1 || kind(parts[0]) !== "Constant") return null;
+      const t = text(parts[0]).trim();
+      if (!t.startsWith("'")) return null;
+      return { k: "char", length: Math.max(1, t.slice(1, t.lastIndexOf("'")).replace(/''/g, "'").length) };
+    };
+    const direct = quote(src);
+    if (direct) return direct;
+    const parts = src.getChildren();
+    const w = isToken(parts[0]) ? lc(text(parts[0])) : "";
+    if (w !== "cond" && w !== "switch") return null;
+    const E = A().Expressions;
+    const t = src.findDirectExpression(E.TypeNameOrInfer);
+    if (t && text(t) !== "#") return null;
+    const body = (src.findDirectExpression(w === "cond" ? E.CondBody : E.SwitchBody)?.getChildren() ?? []);
+    const then = body.findIndex((c) => isToken(c) && lc(text(c)) === "then");
+    return then < 0 ? null : quote(body.slice(then + 1).find((c) => !isToken(c)));
+  }
+  /** A THEN or ELSE of COND / SWITCH: converted to the expression's type as
+   *  a move converts it - `COND i( … ELSE lv_text )` held the text, and the
+   *  next `+ 1` appended. */
+  branch(src, type, copy) {
+    const js = this.source(src, type, copy);
+    if (!type || !SCALAR.has(type.k) || isLiteral(src)) return js;
+    const st = this.typeOfSource(src);
+    if (st.k === type.k && (st.k !== "packed" || st.decimals <= type.decimals) && st.length === type.length) return js;
+    return this.stored(type, src, js, src);
   }
   fallback(type, node) {
     if (!type || type.k === "unknown") this.fail("COND / SWITCH without ELSE, of a type this translation cannot see", node);
@@ -2209,12 +2371,16 @@ class MethodGen {
     const kids = node.getChildren();
     const words = kids.filter(isToken).map((t) => lc(text(t)));
     const sources = children(node, "Source");
-    if (!sources.length && kids.length === 1 && kind(kids[0]) === "MethodCallChain") {
-      return lead + this.callChain(kids[0]);                         // a predicative call
-    }
-    if (words[0] === "not" && kids.length === 2 && kind(kids[1]) === "MethodCallChain") {
-      return `${lead}!${this.callChain(kids[1])}`;
-    }
+    // a predicative call is IS NOT INITIAL: JavaScript's truthiness held an
+    // empty table, "0000" and "00000000" for true
+    const predicative = (call, not) => {
+      const type = this.callType(call);
+      const js = this.callChain(call);
+      if (type.k === "bool" || type.k === "unknown") return `${not ? "!" : ""}${js}`;
+      return this.initialTest(js, type, !not, call);
+    };
+    if (!sources.length && kids.length === 1 && kind(kids[0]) === "MethodCallChain") return lead + predicative(kids[0], false);
+    if (words[0] === "not" && kids.length === 2 && kind(kids[1]) === "MethodCallChain") return lead + predicative(kids[1], true);
     // `NOT a = b`: abaplint puts the NOT into the comparison it negates
     const leadingNot = isToken(kids[0]) && lc(text(kids[0])) === "not";
     if (words.includes("is")) {
@@ -2253,6 +2419,11 @@ class MethodGen {
     } else if (TEXT.has(ta.k) && NUMERIC.has(tb.k) && !literal(a)) {
       left = `Number(${this.source(a)})`;
       right = this.source(b);
+    } else if (((ta.k === "numc" && TEXT.has(tb.k) && tb.k !== "numc" && !literal(b)) ||
+      (tb.k === "numc" && TEXT.has(ta.k) && ta.k !== "numc" && !literal(a))) && !["cs", "ns", "co", "cn"].includes(lc(text(op)))) {
+      // a TYPE n and a text: ABAP compares them as numbers - "005" and "5" are equal
+      left = `Number(${this.source(a)})`;
+      right = `Number(${this.source(b)})`;
     } else {
       left = this.source(a, tb);
       right = this.source(b, ta);
@@ -2346,9 +2517,15 @@ class MethodGen {
       parts.forEach((p, i) => { if (i > close && !isToken(p) && kind(p) === "Source") walk(p); });
     };
     walk(node);
+    // ** answers a TYPE f in ABAP, whatever its operands
+    if (node.findAllExpressions(A().Expressions.ArithOperator).some((o) => text(o) === "**")) return { k: "float" };
     if (types.some((t) => t.k === "float")) return { k: "float" };
     const packed = types.filter((t) => t.k === "packed");
     if (packed.length) return { k: "packed", length: 16, decimals: Math.max(...packed.map((t) => t.decimals)) };
+    // a text operand makes it a decimal number in ABAP's calculation, not an
+    // integer: `lv_i = lv_text + 1` rounds 2.7 + 1 to 4. Written as JavaScript
+    // computes it, and refused where it is stored into an integer
+    if (types.some((t) => t.k === "string" || t.k === "char")) return { k: "int", text: true };
     return { k: "int" };
   }
   /** A local, parameter or constant, read to be stored: its copy. A read of

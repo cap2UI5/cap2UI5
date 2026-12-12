@@ -562,3 +562,48 @@ ENDCLASS.
   assert.match(refused("    DATA mb TYPE abap_bool.", "    DATA lb TYPE abap_bool.\n    lb = mv."), /only 'X' is abap_true/);
   assert.match(refused("    METHODS main.", "", "  METHOD main.\n  ENDMETHOD."), /a method named main is not supported/);
 });
+
+test("ABAP's answer where JavaScript's differs: names in any case, TYPE c and n, text in arithmetic, predicative calls", () => {
+  const ty = "    TYPES: BEGIN OF ty, name TYPE string, END OF ty.";
+  const cases = [
+    // ABAP names are not case-sensitive - ls-Name and ls-name were two properties, IV_FIRST another parameter
+    [ty, "    DATA ls TYPE ty.\n    ls-Name = 'x'.\n    client->message_box_display( ls-name && '/' && ls-NAME ).", "x/x"],
+    ["    METHODS greet IMPORTING IV_FIRST TYPE string IV_LAST TYPE string RETURNING VALUE(r) TYPE string.",
+      "    client->message_box_display( greet( iv_first = 'a' iv_last = 'b' ) ).", "ab",
+      "  METHOD greet.\n    r = iv_first && iv_last.\n  ENDMETHOD."],
+    // DATA( ) of a '…' literal is a TYPE c of its length
+    ["", "    DATA(lv) = 'A'.\n    lv = 'EDIT'.\n    client->message_box_display( lv ).", "E"],
+    // a text in arithmetic is a decimal number, rounded into an integer
+    ["", "    DATA(s) = `2.7`.\n    DATA i TYPE i.\n    i = s + 1.\n    DATA j TYPE i VALUE 5.\n    j *= '1.5'.\n" +
+      "    client->message_box_display( |{ i } { j }| ).", "4 8"],
+    // TYPE n: a constant is padded, and compared with a text as a number
+    ["    CONSTANTS c_n TYPE n LENGTH 3 VALUE '5'.", "    DATA lv_n TYPE n LENGTH 3 VALUE 5.\n    DATA lv_s TYPE string VALUE `5`.\n" +
+      "    IF lv_n = c_n AND lv_n = lv_s.\n      client->message_box_display( `equal` ).\n    ENDIF.", "equal"],
+    // a predicative call is IS NOT INITIAL - an empty table is not true
+    ["    METHODS rows RETURNING VALUE(r) TYPE string_table.",
+      "    IF rows( ).\n      client->message_box_display( `rows` ).\n    ELSE.\n      client->message_box_display( `none` ).\n    ENDIF.", "none",
+      "  METHOD rows.\n  ENDMETHOD."],
+    // APPEND converts to the row type; SWITCH compares a text with a number as numbers
+    ["", "    DATA lt TYPE string_table.\n    DATA lv TYPE i VALUE 5.\n    APPEND lv TO lt.\n    DATA(k) = 1.\n" +
+      "    client->message_box_display( SWITCH string( k WHEN lt[ 1 ] - 4 THEN `one` ELSE `other` ) && lt[ 1 ] ).", "one5"],
+  ];
+  for (const [decl, body, expected, methods] of cases) {
+    assert.equal(run(decl, body, "", methods).shown, expected, body);
+  }
+  const refused = (decl, body, methods = "") => {
+    try { run(decl, body, "", methods); } catch (e) { if (e instanceof Abap2jsError) return e.message; throw e; }
+    return null;
+  };
+  assert.match(refused("    TYPES: BEGIN OF ty, a TYPE string, END OF ty.\n    DATA mv TYPE ty.\n" +
+    "    DATA mt TYPE STANDARD TABLE OF ty WITH EMPTY KEY.", "    LOOP AT mt INTO mv.\n    ENDLOOP."), /LOOP AT … INTO an attribute or a component/);
+  assert.match(refused("", "    DATA lt TYPE string_table.\n    DATA l2 TYPE string_table.\n    APPEND LINES OF lt FROM 2 TO l2."),
+    /APPEND LINES OF … FROM \/ TO/);
+  assert.match(refused("", "    DATA lt TYPE string_table.\n    INSERT `x` INTO lt."), /INSERT … INTO itab without TABLE/);
+  assert.match(refused("", "    DATA c TYPE c LENGTH 3.\n    c &&= 'cd'."), /&&= on a TYPE c/);
+  assert.match(refused("    METHODS check IMPORTING iv TYPE abap_bool.", "    DATA c TYPE c LENGTH 1 VALUE 'X'.\n    check( c ).",
+    "  METHOD check.\n  ENDMETHOD."), /passed to iv, an abap_bool, is not supported/);
+  assert.match(refused("", "    DATA s TYPE string VALUE `01`.\n    client->message_box_display( SWITCH string( s WHEN 1 THEN `one` ELSE `x` ) )."),
+    /a number in a WHEN of a SWITCH on a text/);
+  assert.match(refused("", "    DATA s TYPE string VALUE `2`.\n    DATA i TYPE i.\n    DATA n TYPE i VALUE 2.\n" +
+    "    i = COND #( WHEN n = 1 THEN 1 ELSE s )."), /a TYPE string moved into a TYPE int/);
+});

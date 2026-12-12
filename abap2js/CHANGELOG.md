@@ -41,6 +41,34 @@ as ABAP does - or refuses:
 - `BOOLC( )` (`'X'` or `' '`, where `abap_false` is `''`), an abap_bool local
   given anything but an abap_bool, and an own method named `main` - which is
   `z2ui5_if_app~main` in JavaScript - are refused.
+- **Names are not case-sensitive**, as in ABAP: `ls-Name` and `ls-name` were
+  two properties, a parameter declared `IV_FIRST` another than the
+  `iv_first` a call named, and an attribute `MV_Name` a field `defineApp( )`
+  refuses. Every name is lowercase in the translation; literals and comments
+  keep their case.
+- `DATA(lv) = 'A'.` is a TYPE c of the literal's length, as ABAP types it -
+  a later `lv = 'EDIT'` keeps `'E'`. So is a `COND #` / `SWITCH #` whose
+  first THEN is a `'…'` literal.
+- A text in arithmetic makes the calculation decimal, as in ABAP: stored
+  into an integer it is rounded (`i = s + 1` with `2.7` is 4, `i *= '1.5'`
+  with 5 is 8, where the literal was rounded to 2 first); `**` is a TYPE f.
+- `COND` / `SWITCH` convert every THEN and ELSE to their type, or refuse:
+  `COND i( … ELSE lv_text )` held the text.
+- `SWITCH` compares a text and a number as numbers, as `CASE` does, or
+  refuses a number on a text.
+- `IF meth( )` is `IS NOT INITIAL`: an empty table, `"0000"` and
+  `"00000000"` were true.
+- `APPEND` converts the value to the row type: `APPEND lv TO string_table`
+  appended a number.
+- A TYPE n or c constant and `DEFAULT` are fitted as a `DATA … VALUE` is
+  (`'5'` into n LENGTH 3 is `'005'`), and a TYPE n is compared with a text as
+  a number.
+- Refused, where the translation answered otherwise: `LOOP AT … INTO` an
+  attribute or a component, `APPEND` / `INSERT LINES OF … FROM / TO`,
+  `INSERT … INTO itab` without `TABLE`, `&&=` on a TYPE c or n, and a value
+  that is no abap_bool passed to an abap_bool parameter.
+- A builtin on a number literal (`strlen( 42 )`) wrote `42.length`, a syntax
+  error in the module.
 - `cap2ui5 abap2js` writes a namespaced class (`/ABC/CL_X`) as abapGit names
   its file, `#abc#cl_x.js`, where it threw on the missing directory.
 
