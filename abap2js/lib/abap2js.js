@@ -113,7 +113,8 @@ const jsString = (s) => JSON.stringify(s).replace(/\u2028/g, "\\u2028").replace(
 function literalJs(n, expected, fail) {
   const s = text(n).trim();
   if (/^-?\d+$/.test(s.replace(/\s+/g, ""))) {
-    const num = s.replace(/\s+/g, "");
+    // 010 is ten in ABAP - and an octal literal JavaScript refuses in a class body
+    const num = s.replace(/\s+/g, "").replace(/^(-?)0+(?=\d)/, "$1");
     // a number where a string is expected is a string - as CONV string( )
     // gives it, the sign in front (README)
     return expected?.k === "string" ? jsString(String(Number(num))) : num;
@@ -474,6 +475,7 @@ function methodDef(m, s, comments, section) {
         type: typeOf(m, p.findDirectExpression(E.TypeParam) ?? p),
         optional: opt && (hasWord(c, "optional") || !!def),
         default: def ?? null,
+        byValue: lc(p.getFirstToken().getStr()) === "value",
       });
     }
     const pref = imp.getChildren().findIndex((c) => isToken(c) && lc(text(c)) === "preferred");
@@ -534,6 +536,7 @@ class Generator {
     this.file = model.file;
     this.options = options;
     this.imports = new Set(["defineApp"]);
+    this.helpers = new Set();          // module-level helpers the code uses: "roundP"
     const code = af.getTokens().filter((t) => !(t instanceof A().Tokens.Comment) && !(t instanceof A().Tokens.Pragma));
     this.rowStart = new Set();
     this.prev = new Map();
@@ -606,6 +609,10 @@ class Generator {
       : `import { ${names.join(", ")} } from "@cap2ui5/cds-plugin";`);
     out.push("");
     if (consts.length) out.push(...consts, "");
+    if (this.helpers.has("roundP")) {
+      out.push("// a TYPE p keeps its decimals: ABAP rounds half away from zero",
+        "const _roundP = (v, d) => Math.sign(v) * Math.round(Number((Math.abs(v) * 10 ** d).toPrecision(15))) / 10 ** d;", "");
+    }
     out.push(`defineApp(${JSON.stringify(this.m.name.toUpperCase())}, class {`);
     if (fields.length) out.push("", ...fields);
     for (const meth of methods) out.push("", ...meth);
@@ -812,6 +819,8 @@ class Generator {
         ? { name: "main", importing: [{ name: "client", type: { k: "ref", to: "z2ui5_if_client" } }], out: [], returning: null }
         : defs.get(name);
       if (!def) this.fail(`METHOD ${impl.name} has no definition`, impl.start);
+      // z2ui5_if_app~main is `main` in JavaScript: a method of that name would replace it
+      if (name === "main") this.fail("a method named main is not supported - z2ui5_if_app~main is main( ) in JavaScript; rename it", impl.start);
       if (def.out.length) this.fail(`${def.name}: EXPORTING and CHANGING parameters have no JavaScript counterpart - use RETURNING`, def.stmt);
       return new MethodGen(this, impl, def).lines();
     });
@@ -863,6 +872,20 @@ class MethodGen {
     if (this.def.returning) {
       const r = this.def.returning;
       decls.push(`${inner}let ${jsName(r.name)} = ${indent(this.g.initial(r.type, "plain", this.def.stmt))};`);
+    }
+    // IMPORTING VALUE( ) is the method's own copy in ABAP: a write to a
+    // structure or table passed so must not reach the caller's variable
+    for (const p of this.def.importing) {
+      if (!p.byValue || !["struct", "table", "range"].includes(p.type?.k)) continue;
+      let copy = null;
+      try { copy = this.g.copyExpr(jsName(p.name), p.type); } catch (e) { if (!(e instanceof Abap2jsError)) throw e; }
+      if (copy === null) {
+        if (this.componentWrites.has(lc(p.name)) || this.reassigned.has(lc(p.name))) {
+          this.fail(`IMPORTING VALUE(${p.name}) of a type this translation cannot copy, and a write to it`, this.def.stmt);
+        }
+        continue;
+      }
+      decls.push(`${inner}${jsName(p.name)} = ${indent(copy)};`);
     }
     for (const name of this.hoisted) {
       const local = this.locals.get(name);
@@ -967,6 +990,12 @@ class MethodGen {
         if (target && !target.findDirectExpression(E.InlineData) && target.getChildren().length === 1) {
           this.reassigned.add(lc(text(target)));
         }
+      }
+      // LOOP AT … INTO a variable declared earlier writes it on every row
+      if (k === "Loop") {
+        const into = s.findDirectExpression(E.LoopTarget);
+        const target = into?.findFirstExpression(E.Target);
+        if (target && !target.findFirstExpression(E.InlineData)) this.reassigned.add(lc(text(target)));
       }
       const written = s.findDirectExpression(E.Target) ?? s.findDirectExpression(E.SimpleTarget);
       if (written && written.getChildren().length > 1) this.componentWrites.add(lc(text(written.getChildren()[0])));
@@ -1190,6 +1219,12 @@ class MethodGen {
       if (t.type?.k === "int" && ["packed", "float"].includes(this.typeOfSource(source).k)) {
         this.fail(`${opText} of a TYPE p or f on an integer is not supported - ABAP rounds the result`, s);
       }
+      // a TYPE p local is a JavaScript number: 0.1 + 0.2 is kept to the decimals
+      if (t.type?.k === "packed" && !t.attribute && !t.component && opText !== "&&=") {
+        if (jsOp === "*=") this.fail(`*= on a TYPE p is not supported - ABAP rounds it to the decimals of the target`, s);
+        this.g.helpers.add("roundP");
+        return `${t.js}${gap}= _roundP(${t.js} ${jsOp[0]} ${wrapJs(value)}, ${t.type.decimals});`;
+      }
     }
     if (t.component) {
       // a read of a structure attribute is a copy - so the whole structure is written again
@@ -1246,6 +1281,10 @@ class MethodGen {
           refuse("ABAP rounds it to the decimals of the target");
         }
         if (["date", "time"].includes(st.k)) refuse("ABAP counts days or seconds");
+        if (!literal && isArith(src)) {
+          this.g.helpers.add("roundP");
+          return `_roundP(${js}, ${type.decimals})`;
+        }
         return js;
       case "float":
         // the number in a text - kept as the text, `f + 1` appended
@@ -1254,6 +1293,12 @@ class MethodGen {
       case "date": case "time":
         if (NUMERIC.has(st.k)) refuse("ABAP counts days or seconds");
         return js;
+      case "bool":
+        // an abap_bool local is true / false here; a text or number moved in
+        // would keep its value, and `= abap_true` would never hold
+        if (st.k === "bool" || literal) return js;
+        refuse("ABAP keeps the value, and only 'X' is abap_true");
+        break;
       default:
         return js;
     }
@@ -1360,7 +1405,14 @@ class MethodGen {
       }
       if (!inline || this.hoisted.has(name)) decl = "";
     }
-    const filter = where ? `.filter((${variable}) => ${this.componentCond(where, variable, tabType.row)})` : "";
+    // where the condition's right side reads the INTO variable - as it stands
+    // before the loop, in ABAP - the filter's row takes a name of its own
+    let filter = "";
+    if (where) {
+      const cond = this.componentCond(where, "_where_row", tabType.row);
+      const own = new RegExp(`(^|[^\\w$.])${variable.replace(/\$/g, "\\$")}(?![\\w$])`).test(cond);
+      filter = own ? `.filter((_where_row) => ${cond})` : `.filter((${variable}) => ${cond.replace(/_where_row/g, variable)})`;
+    }
     return `for (${decl ? `${decl} ` : ""}${variable} of ${tab}${filter}) {`;
   }
 
@@ -1454,7 +1506,8 @@ class MethodGen {
       else if (w === "cond") js = this.condExpr(node, alone ? expected : undefined, copy && alone);
       else if (w === "switch") js = this.switchExpr(node, alone ? expected : undefined, copy && alone);
       else if (w === "conv") js = this.conv(node);
-      else if (w === "xsdbool" || w === "boolc") js = `(${this.cond(node.findDirectExpression(E.Cond))})`;
+      else if (w === "xsdbool") js = `(${this.cond(node.findDirectExpression(E.Cond))})`;
+      else if (w === "boolc") this.fail("BOOLC( ) is not supported - it answers a string, 'X' or ' ', where abap_false is ''; use XSDBOOL( )", node);
       else if (w === "(") js = `(${this.source(parts[1], undefined, copy && alone)})`;
       else this.fail(`${text(first).toUpperCase()} is not supported yet`, node);
       if (how) js = this.operandAs(how, this.typeOfFirst(node), js, node);
@@ -2072,7 +2125,11 @@ class MethodGen {
     const body = node.findDirectExpression(E.SwitchBody);
     const parts = body.getChildren();
     const subjectType = this.typeOfSource(parts[0]);
-    const subject = this.source(parts[0]);
+    const subjectJs = this.source(parts[0]);
+    // ABAP evaluates the operand once: a call in it is bound, not repeated per WHEN
+    const whens = parts.filter((p) => isToken(p) && lc(text(p)) === "when").length;
+    const simple = whens < 2 || /^[\w$.]+$/.test(subjectJs);
+    const subject = simple ? subjectJs : "_switch";
     let out = "(";
     let els = null;
     let firstType;
@@ -2099,7 +2156,9 @@ class MethodGen {
     const t = expected ?? firstType;
     const brk = els ? this.g.breakAt(els.tok.get()) : "";
     const elseJs = els ? this.source(els.src, t, copy) : this.fallback(t, node);
-    return `${out}${brk || " "}: ${elseJs})`;
+    const js = `${out}${brk || " "}: ${elseJs})`;
+    if (simple) return js;
+    return /\bawait\b/.test(js) ? `(await (async (_switch) => ${js})(${subjectJs}))` : `((_switch) => ${js})(${subjectJs})`;
   }
   fallback(type, node) {
     if (!type || type.k === "unknown") this.fail("COND / SWITCH without ELSE, of a type this translation cannot see", node);

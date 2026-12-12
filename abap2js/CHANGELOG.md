@@ -19,6 +19,31 @@ version starts with 0, a minor release may break the API.
   asynchronously now (`@cap2ui5/cds-plugin`'s CHANGELOG). In a method other
   than `main( )` they are refused.
 
+### Fixed
+
+Where ABAP and JavaScript answer differently, the translation now answers
+as ABAP does - or refuses:
+
+- A TYPE p local keeps its decimals. `+`, `-`, `+=` and `-=` into one were
+  JavaScript float arithmetic (`0.1 + 0.2` stored `0.30000000000000004`); they
+  are rounded half away from zero to the local's decimals now, as ABAP rounds.
+  `*=` on one is refused, as `*` already was.
+- `IMPORTING VALUE( )` of a structure or table is the method's own copy: a
+  write to it reached the caller's variable.
+- `SWITCH` with more than one `WHEN` evaluated a call in its operand once per
+  `WHEN`; the operand is bound once now.
+- `LOOP AT … INTO ls` where `ls` came from `DATA(ls) = …` declared it `const`,
+  and the loop threw on its first row.
+- `LOOP AT … INTO ls WHERE a = ls-a`: the filter's row shadowed `ls`, and the
+  condition compared every row with itself.
+- An integer literal with leading zeros (`010`) was an octal number or a
+  syntax error in JavaScript.
+- `BOOLC( )` (`'X'` or `' '`, where `abap_false` is `''`), an abap_bool local
+  given anything but an abap_bool, and an own method named `main` - which is
+  `z2ui5_if_app~main` in JavaScript - are refused.
+- `cap2ui5 abap2js` writes a namespaced class (`/ABC/CL_X`) as abapGit names
+  its file, `#abc#cl_x.js`, where it threw on the missing directory.
+
 ### Added
 
 - The package. The translator and the `cap2ui5 abap2js` command were part of

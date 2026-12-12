@@ -502,3 +502,63 @@ test("cap2ui5 abap2js: writes the module, --check holds it, a refusal is exit 1"
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("ABAP's semantics where JavaScript's differ: rounding, copies, one evaluation, the loop's own row", () => {
+  const translate = (data, body, impl = "") => abap2js(`CLASS zcl_js_sem DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES z2ui5_if_app.
+    TYPES: BEGIN OF ty_s, a TYPE string, END OF ty_s.
+    TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH EMPTY KEY.
+    DATA mt TYPE ty_t.
+    DATA mv TYPE string.
+${data}
+  PROTECTED SECTION.
+  PRIVATE SECTION.
+ENDCLASS.
+CLASS zcl_js_sem IMPLEMENTATION.
+  METHOD z2ui5_if_app~main.
+${body}
+  ENDMETHOD.
+${impl}
+ENDCLASS.
+`, { file: "zcl_js_sem.clas.abap", format: "cjs" }).code;
+  const refused = (data, body, impl) => {
+    try { translate(data, body, impl); } catch (e) { if (e instanceof Abap2jsError) return e.message; throw e; }
+    return null;
+  };
+
+  // a TYPE p local keeps its decimals - 0.1 + 0.2 is 0.3, not 0.30000000000000004
+  const packed = translate("", `    DATA lv TYPE p LENGTH 8 DECIMALS 2.
+    DATA lw TYPE p LENGTH 8 DECIMALS 2.
+    lv = '0.1'. lw = '0.2'. lv = lv + lw. lv += lw. lv -= '-1.005'.
+    mv = |{ lv }|.`);
+  assert.match(packed, /lv = _roundP\(lv \+ lw, 2\);/);
+  assert.match(packed, /lv = _roundP\(lv - \(-1\.01\), 2\);|lv = _roundP\(lv - -1\.01, 2\);/);
+  const roundP = new Function(`${packed.match(/^const _roundP = .*$/m)[0]} return _roundP;`)();
+  assert.equal(roundP(0.1 + 0.2, 2), 0.3);
+  assert.equal(roundP(1.005, 2), 1.01, "half away from zero, as ABAP rounds");
+  assert.equal(roundP(-1.235, 2), -1.24);
+  assert.match(refused("", "    DATA lv TYPE p LENGTH 8 DECIMALS 2.\n    lv *= 3."), /\*= on a TYPE p is not supported/);
+  assert.match(translate("", "    DATA lv TYPE i.\n    lv = 010.\n    IF lv <= 05. ENDIF."), /lv = 10;[\s\S]*lv <= 5/,
+    "a literal with leading zeros is no octal number in JavaScript");
+
+  // IMPORTING VALUE( ) is the method's copy: its writes do not reach the caller's variable
+  const byValue = translate("    DATA ms TYPE ty_s.\n    METHODS set IMPORTING VALUE(is) TYPE ty_s VALUE(it) TYPE ty_t iv TYPE string.",
+    "    set( is = ms it = mt iv = `x` ).", "  METHOD set.\n    is-a = iv.\n    APPEND is TO it.\n  ENDMETHOD.");
+  assert.match(byValue, /^ {2}set\(\{ is, it, iv \} = \{\}\) \{\n {4}is = \{ \.\.\.is \};\n {4}it = it\.map\(\(r\) => \(\{ \.\.\.r \}\)\);$/m);
+
+  // SWITCH evaluates its operand once - a call in it is not repeated per WHEN
+  const sw = translate("    METHODS get RETURNING VALUE(r) TYPE i.",
+    "    mv = SWITCH #( get( ) WHEN 1 THEN `a` WHEN 2 THEN `b` ELSE `c` ).", "  METHOD get.\n    r = 1.\n  ENDMETHOD.");
+  assert.match(sw, /\(\(_switch\) => \(_switch === 1 \? "a" : _switch === 2 \? "b" : "c"\)\)\(this\.get\(\)\)/);
+
+  // LOOP AT … INTO a variable declared earlier writes it: let, not const - and WHERE reads it as it was
+  const loop = translate("", "    DATA(ls) = VALUE ty_s( a = `x` ).\n    LOOP AT mt INTO ls WHERE a = ls-a.\n    ENDLOOP.\n    mv = ls-a.");
+  assert.match(loop, /let ls = /);
+  assert.match(loop, /for \(ls of this\.mt\.filter\(\(_where_row\) => _where_row\.a === ls\.a\)\)/);
+
+  // what JavaScript would answer otherwise, refused
+  assert.match(refused("", "    mv = boolc( mv IS INITIAL )."), /BOOLC\( \) is not supported/);
+  assert.match(refused("    DATA mb TYPE abap_bool.", "    DATA lb TYPE abap_bool.\n    lb = mv."), /only 'X' is abap_true/);
+  assert.match(refused("    METHODS main.", "", "  METHOD main.\n  ENDMETHOD."), /a method named main is not supported/);
+});
