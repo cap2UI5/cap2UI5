@@ -116,7 +116,6 @@ async function flush(rt) {
     if (p.kind === "nav_app_leave") return (await c.z2ui5_if_client$_event_nav_app_leave({ result: 1 })).get();
     // result supplied: follow_up_action( ) answers the wire and queues nothing
     if (p.kind === "action") return (await c.z2ui5_if_client$follow_up_action(actionInput(p, { result: 1 }))).get();
-    if (p.kind === "client") return (await c.z2ui5_if_client$_event_client(actionInput(p, { result: 1 }))).get();
     return bindWith(p);
   }
 

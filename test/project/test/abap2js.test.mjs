@@ -101,7 +101,7 @@ test("its events: CASE with OR, abap_bool as ABAP prints it, a called app", asyn
   for (const event of ["GREET", "HELLO"]) {
     const r = await P({ app: APP, id: start.json.S_FRONT.ID, event });
     assert.equal(r.status, 200, r.text.slice(0, 300));
-    assert.deepEqual(custom(r)[0].slice(0, 3), ["MESSAGE_BOX", "show", "Hello World, active: , 2 rows, 1 selected (first)"],
+    assert.deepEqual(custom(r)[0].slice(0, 3), ["MESSAGE_BOX", "information", "Hello World, active: , 2 rows, 1 selected (first)"],
       `WHEN … OR, LOOP AT … WHERE and its row after ENDLOOP - ${event}`);
   }
 
@@ -133,7 +133,7 @@ test("what ABAP's = does and JavaScript's does not: copies, conversions, NOT, an
     const start = await P({ app: APP, user });
     const r = await P({ app: APP, id: start.json.S_FRONT.ID, event: "RULES", user });
     assert.equal(r.status, 200, r.text.slice(0, 300));
-    assert.deepEqual(custom(r)[0].slice(0, 3), ["MESSAGE_BOX", "show", ABAP], `${user}: what the ABAP method answers`);
+    assert.deepEqual(custom(r)[0].slice(0, 3), ["MESSAGE_BOX", "information", ABAP], `${user}: what the ABAP method answers`);
   }
 });
 
@@ -378,8 +378,11 @@ ENDCLASS.
   // window_get_row( ) left the interface with abap2UI5 1.151.0
   assert.match(refused("mv_total = client->window_get_row( val = t_tab row = 3 ).").message,
     /^zcl_js_windowed\.clas\.abap:12:\d+ - z2ui5_if_client has no method window_get_row$/);
+  // _event_client( ) left it with abap2UI5 1.152.0 - follow_up_action( ) is the same handler
+  assert.match(refused("DATA(h) = client->_event_client( client->cs_event-popup_close ).").message,
+    /^zcl_js_windowed\.clas\.abap:12:\d+ - z2ui5_if_client has no method _event_client$/);
   // window_bind_tab( ) left it after 1.152.0 (abap2UI5#3160), and the client
-  // with it. The runtime the plugin pins, 1.151.0, still declares it - there
+  // with it. The runtime the plugin pins, 1.152.0, still declares it - there
   // the translator refuses it itself, in the same words; on a runtime without
   // it the interface does. So the START of the message holds on both.
   const e = refused("DATA(items) = client->window_bind_tab( val = t_tab total = mv_total event = \`ROWS\` window = 50 ).");

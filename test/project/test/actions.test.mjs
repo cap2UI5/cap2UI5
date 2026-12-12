@@ -61,7 +61,7 @@ test("the message box takes message_box_display( )'s options", async () => {
 
 test("a message box over data is laid out as for an ABAP table - and a message as a message", async () => {
   const [[kind, type, text, opts]] = await on("ROWS");
-  assert.deepEqual([kind, type, text], ["MESSAGE_BOX", "show", "Table with 2 entries"]);
+  assert.deepEqual([kind, type, text], ["MESSAGE_BOX", "information", "Table with 2 entries"]);
   assert.match(opts.details, /<strong>CITY<\/strong>: Berlin/);
   assert.match(opts.details, /<strong>SIZE<\/strong>: 5/);
   // BAPIRET2's component names: the framework reads a message, typed by it

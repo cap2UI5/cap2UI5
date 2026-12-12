@@ -188,7 +188,7 @@ const NUMERIC = new Set(["int", "float", "packed"]);
 // client does not have - refused in the words of a method the interface
 // lacks, which is what the runtimes after it answer on their own. abap2UI5
 // removed the windowed table after 1.152.0 (abap2UI5#3160); the pin is
-// 1.151.0. Delete the entry with the pin bump - nav.test.mjs fails then and
+// 1.152.0. Delete the entry with the pin bump - nav.test.mjs fails then and
 // says so.
 const NOT_WIRED = {
   window_bind_tab: "abap2UI5 removed the windowed table after 1.152.0, and the client of cap2UI5 does not have it: " +

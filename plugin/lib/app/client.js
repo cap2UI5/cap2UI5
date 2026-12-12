@@ -125,7 +125,7 @@ function createClient(rt) {
     }
     return { ...s_ctrl };
   };
-  /** follow_up_action( )'s and _event_client( )'s val and view - a
+  /** follow_up_action( )'s val and view - a
    *  cs_event and a cs_view constant - and t_arg */
   const frontendAction = (method, p) => ({
     val: constant("cs_event", p.val, `client.${method}( )`),
@@ -229,11 +229,6 @@ function createClient(rt) {
     },
     /** the handler that leaves this app - a Page's navButtonPress */
     _event_nav_app_leave: () => placeholder({ kind: "nav_app_leave" }),
-    /** obsolete in z2ui5_if_client - the wired form of follow_up_action( ),
-     *  under another name, as there */
-    _event_client(...args) {
-      return placeholder({ kind: "client", ...frontendAction("_event_client", paramsOf("_event_client", args)) });
-    },
     /** A front-end action - val is a cs_event constant, t_arg its
      *  arguments, view the slot whose control ids are meant. As in ABAP it
      *  has two forms, told apart by whether its result is used: embedded

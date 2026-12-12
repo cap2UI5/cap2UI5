@@ -168,9 +168,6 @@ export interface Client<App = Record<string, unknown>> extends ClientConstants {
   _event(params: { val?: string; t_arg?: unknown[]; s_ctrl?: EventControl; arg?: unknown }): string;
   /** The handler that leaves this app - a Page's navButtonPress. */
   _event_nav_app_leave(): string;
-  /** obsolete in z2ui5_if_client - follow_up_action( ) in a view attribute */
-  _event_client(val: string): string;
-  _event_client(params: { val: string; view?: string; t_arg?: unknown[] }): string;
   /**
    * A front-end action: `val` a cs_event constant, `view` the cs_view slot
    * its control ids are meant in. Embedded in a view attribute it is a

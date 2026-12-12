@@ -34,7 +34,7 @@ test("an escaped view still carries the real event, and the response is JSON", a
   assert.ok(!(main(start) ?? "").includes("z2ui5evt_"), "a placeholder was left in the view");
 
   const go = await P({ id: start.json.S_FRONT.ID, event: "GO" });
-  assert.deepEqual(action(go)?.slice(0, 3), ["MESSAGE_BOX", "show", "escaped event arrived"]);
+  assert.deepEqual(action(go)?.slice(0, 3), ["MESSAGE_BOX", "information", "escaped event arrived"]);
 });
 
 test("an argument with XML specials comes back as it was sent", async () => {
@@ -42,7 +42,7 @@ test("an argument with XML specials comes back as it was sent", async () => {
   // what the browser sends once its XML parser has decoded the attribute
   const take = await P({ id: start.json.S_FRONT.ID, event: "TAKE", args: [ARG] });
   assert.equal(take.status, 200, take.text.slice(0, 300));
-  assert.deepEqual(action(take)?.slice(0, 3), ["MESSAGE_BOX", "show", `took ${ARG}`]);
+  assert.deepEqual(action(take)?.slice(0, 3), ["MESSAGE_BOX", "information", `took ${ARG}`]);
   assert.equal(take.json.MODEL.SAID, ARG);
 });
 

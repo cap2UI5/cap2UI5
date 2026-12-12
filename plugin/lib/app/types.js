@@ -5,6 +5,7 @@
 // ambiguity - ABAP has I, P and F and they render differently - so an integer
 // becomes I, a fractional number F, and a decimal amount has to say so with
 // t.packed( ).
+const { genericDataRef } = require("../abi");
 
 const STANDARD_TABLE = {
   withHeader: false, keyType: "DEFAULT",
@@ -138,7 +139,7 @@ function refFor(target, path = []) {
   const inner = shapeOf(target, [...path, "->*"]);
   if (!inner) throw new Error(`t.ref( ) takes a value of the type to point to - ${describe(target)} has no ABAP type`);
   if (inner.k === "ref") throw new Error("t.ref( ) of a t.ref( ): a reference to a reference is not supported");
-  const shape = { k: "ref", inner, make: () => new abap.types.DataReference(new abap.types.Character(4)) };
+  const shape = { k: "ref", inner, make: genericDataRef };
   const box = Object.defineProperty(shape.make(), "__shape", { value: shape });
   return withInitial(box, initialOf(target) ?? REF_CREATE);
 }

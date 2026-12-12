@@ -25,7 +25,7 @@ test("three users' roundtrips interleaved in one process each get their own answ
       post(s.url, { app: APP, id: ids[i], event: "GO", model: { NAME: user }, user })));
     answers.forEach((r, i) => {
       assert.equal(r.status, 200, `${USERS[i]} event: ${r.text.slice(0, 200)}`);
-      assert.deepEqual(action(r)?.slice(0, 3), ["MESSAGE_BOX", "show", `Hello ${USERS[i]}`], USERS[i]);
+      assert.deepEqual(action(r)?.slice(0, 3), ["MESSAGE_BOX", "information", `Hello ${USERS[i]}`], USERS[i]);
     });
   }
 });

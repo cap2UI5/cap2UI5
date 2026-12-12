@@ -77,8 +77,8 @@ test("each tenant's roundtrips keep their drafts in the tenant's own database", 
 test("another tenant's draft id finds nothing - the draft is not in its database", async () => {
   const alice = await note("alice", "only t1's");
   const r = await post(s.url, { app: APP, user: "erin", id: alice.next, event: "SHOW", model: {} });
-  assert.equal(r.status, 500, r.text.slice(0, 500));
-  assert.match(r.text, /NO_DRAFT_ENTRY_OF_PREVIOUS_REQUEST_FOUND/);
+  assert.equal(r.status, 410, r.text.slice(0, 500));      // the framework's "session expired"
+  assert.match(r.text, /^NO_DRAFT_ENTRY_OF_PREVIOUS_REQUEST_FOUND/);
   assert.doesNotMatch(r.text, /only t1's/);
   // and the draft is still alice's to continue
   const again = await post(s.url, { app: APP, user: "alice", id: alice.next, event: "SHOW", model: {} });

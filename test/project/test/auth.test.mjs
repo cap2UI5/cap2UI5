@@ -33,12 +33,14 @@ test("a draft answers to its creator and to nobody else", async () => {
   // bob, with alice's draft id: the framework must not find it.
   const bob = await post(s.url, { app: APP, id, event: "GO", model: { NAME: "Ada" }, user: "bob" });
   assert.ok(!bob.text.includes("Hello Ada"), "bob was served alice's draft");
+  // the answer to an id that does not exist - nothing says the draft is someone else's
+  assert.equal(bob.status, 410, bob.text.slice(0, 300));
   assert.match(bob.text, /NO_DRAFT_ENTRY_OF_PREVIOUS_REQUEST_FOUND/);
 
   // alice herself: the draft is there and the app answers.
   const alice = await post(s.url, { app: APP, id, event: "GO", model: { NAME: "Ada" }, user: "alice" });
   assert.equal(alice.status, 200, alice.text.slice(0, 300));
-  assert.deepEqual(action(alice)?.slice(0, 3), ["MESSAGE_BOX", "show", "Hello Ada"]);
+  assert.deepEqual(action(alice)?.slice(0, 3), ["MESSAGE_BOX", "information", "Hello Ada"]);
 });
 
 test("a draft whose owner column is empty belongs to nobody, not to everybody", async () => {

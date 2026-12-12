@@ -33,7 +33,6 @@ const CLIENT_METHODS = {          // z2ui5_if_client, used by define-app
     "SWITCH_DEFAULT_MODEL"],
   _EVENT: ["VAL", "T_ARG", "S_CTRL", "RESULT"],
   _EVENT_NAV_APP_LEAVE: ["RESULT"],
-  _EVENT_CLIENT: ["VAL", "VIEW", "T_ARG", "RESULT"],
   FOLLOW_UP_ACTION: ["VAL", "VIEW", "T_ARG", "RESULT"],   // RESULT supplied: the wired form
   CHECK_ON_INIT: ["RESULT"],
   CHECK_ON_NAVIGATED: ["RESULT"],
@@ -272,6 +271,16 @@ test("the interface methods and parameters the plugin uses exist, by name", () =
   assert.equal(get.r_event_data.constructor, abap.types.DataReference, "get( )-r_event_data is a data reference");
   const ctrl = abap.Classes["Z2UI5_IF_CLIENT"].METHODS._EVENT.parameters.S_CTRL.type().get();
   for (const f of EVENT_CONTROL) assert.ok(f in ctrl, `z2ui5_if_client=>ty_s_event_control-${f}`);
+});
+
+test("a t.ref( ) box is TYPE REF TO data as the transpiler declares it - generic, not a reference to a CHAR 4", () => {
+  // get( )-r_event_data is TYPE REF TO data in the transpiled interface
+  const native = abap.Classes["Z2UI5_IF_CLIENT"].METHODS.GET.parameters.RESULT.type().get().r_event_data;
+  const ours = abi.genericDataRef();
+  assert.equal(ours.constructor, native.constructor);
+  assert.equal(ours.getType()?.constructor, native.getType()?.constructor, "the placeholder type");
+  // isGeneric( ) is @abaplint/runtime 2.15's - where it is there, it must agree
+  assert.equal(ours.isGeneric?.(), native.isGeneric?.(), "generic, as REF TO data is");
 });
 
 test("the constant structures the client hands over are readable, by name", () => {

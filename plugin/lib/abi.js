@@ -79,7 +79,13 @@ function objectRef(instance, interfaceName) {
   return ref;
 }
 
+/** a `TYPE REF TO data` box, as the transpiler declares one: a Character(4)
+ *  stands in for the type, and `generic` says it is a placeholder - from
+ *  @abaplint/runtime 2.15 on, `?=` checks the pointer against the type of a
+ *  reference that is not generic. An older runtime ignores the flag. */
+const genericDataRef = () => new abap.types.DataReference(new abap.types.Character(4), { generic: true });
+
 /** whether the runtime's own interop is bound */
 const published = () => api !== null;
 
-module.exports = { bindAbi, registerClass, attribute, methodName, parameters, parameterBox, objectRef, published };
+module.exports = { bindAbi, registerClass, attribute, methodName, parameters, parameterBox, objectRef, genericDataRef, published };
