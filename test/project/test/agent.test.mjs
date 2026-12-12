@@ -337,3 +337,38 @@ test("every call is in cap2ui5.AgentLog, as the user - the fields an agent fille
   assert.ok(rows.every((r) => r.userAgent), "the client is recorded");
   assert.ok(!JSON.stringify(rows).includes("Secret-Raven"), "a value an agent entered is in the log");
 });
+
+test("a refused value is not in cap2ui5.AgentLog either - the refusal quotes it to the agent, the log does not", async () => {
+  await cds.connect.to("db");
+  await cds.run(DELETE.from("cap2ui5.AgentLog").where({ owner: "carol" }));
+  const start = await snapshot("app_start", { app: "ZCL_JS_BOOKS" }, "carol");
+  const text = await refusal("app_act", { session: start.session, values: { SEARCH: { iban: "DE89-Secret-Raven" } } }, "carol");
+  assert.match(text, /takes a single value, not .*DE89-Secret-Raven/, "the agent is told what was wrong");
+  const rows = await cds.run(SELECT.from("cap2ui5.AgentLog").where({ owner: "carol", tool: "app_act" }));
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].message, /takes a single value, not <value>/);
+  assert.ok(!JSON.stringify(rows).includes("Secret-Raven"), `the refused value is in the log: ${rows[0].message}`);
+});
+
+test("an app's own event named @… is classified as any other - only the client's own frontend actions skip the policy", async () => {
+  const { defineApp } = (await import("node:module")).createRequire(import.meta.url)("@cap2ui5/cds-plugin");
+  let fired = 0;
+  defineApp("ZCL_JS_AGENT_AT", class {
+    main(client) {
+      if (client.check_on_event("@WIPE")) { fired++; return; }
+      if (client.check_on_navigated()) {
+        client.view_display(`<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"><Page>` +
+          `<Button text="wipe" press="${client._event("@WIPE")}"/></Page></mvc:View>`);
+      }
+    }
+  }, { agent: { events: { "@WIPE": "forbidden" } } });
+  const start = await snapshot("app_start", { app: "ZCL_JS_AGENT_AT" });
+  assert.equal(start.actions.find((a) => a.event === "@WIPE")?.policy, "forbidden", "app_describe says so");
+  const text = await refusal("app_act", { session: start.session, event: "@WIPE" });
+  assert.match(text, /event @WIPE .* is forbidden for agents/);
+  assert.equal(fired, 0, "it was sent to the backend before");
+  // and the client's own actions are the vendored client's
+  const { FRONTEND_EVENTS, BINDING_CALL_EVENT } = await import("@cap2ui5/agent/lib/vendor/snapshot.mjs");
+  const { LOCAL_ACTIONS } = (await import("node:module")).createRequire(import.meta.url)("@cap2ui5/agent/lib/index.js");
+  assert.deepEqual([...LOCAL_ACTIONS].sort(), [...Object.values(FRONTEND_EVENTS), BINDING_CALL_EVENT].sort());
+});

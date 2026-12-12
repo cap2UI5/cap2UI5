@@ -46,7 +46,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const KEEP = process.argv.includes("--keep");
-const PORT = 5000 + Math.floor(Math.random() * 2000);
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 /** A probe run INSIDE the consumer project. Its whole point is to fail when
@@ -222,15 +221,20 @@ ENDCLASS.
   // --- and it answers ------------------------------------------------------
   const server = spawn(process.execPath, [
     run(process.execPath, ["-p", `require.resolve("@sap/cds/bin/serve.js")`], proj).trim()],
-    { cwd: proj, env: { ...process.env, PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    { cwd: proj, env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));
   const kill = () => { try { process.kill(-server.pid, "SIGKILL"); } catch { /* gone */ } };
 
   try {
-    let up = false;
-    for (let i = 0; i < 60 && !up; i++) { await sleep(1000); up = log.includes("server listening"); }
+    // PORT=0: the OS picks a free port, CAP names it in its "server listening" line
+    let port;
+    for (let i = 0; i < 60 && !port; i++) {
+      await sleep(1000);
+      port = /server listening on[^\n]*?:\/\/[^:/\s']+:(\d+)/.exec(log)?.[1];
+    }
+    const up = Boolean(port);
     // A package broken enough not to boot is a FINDING, not a reason to abort:
     // aborting here loses the summary and buries the one useful line under a
     // stack and the whole server log.
@@ -257,7 +261,7 @@ ENDCLASS.
     check("the runtime that loads is the one the plugin pins, installed with it",
       loaded === pinned, line || `no runtime line (pinned: ${pinned})`);
 
-    const url = `http://127.0.0.1:${PORT}`;
+    const url = `http://127.0.0.1:${port}`;
     const auth = { Authorization: "Basic " + Buffer.from("alice:").toString("base64"),
                    "Content-Type": "application/json" };
     const body = (id, event, model = {}) => JSON.stringify({ value: {

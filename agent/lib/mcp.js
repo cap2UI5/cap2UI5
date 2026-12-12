@@ -11,10 +11,14 @@
 //   tools/call                 one of them; a refusal is a result with isError
 //
 // In front of the JSON-RPC, what a server reachable from a browser needs:
-// a request whose Origin names another host is refused (403) - the
-// specification's defence against DNS rebinding, and the one abap2UI5 applies
-// to its own POSTs - and only Content-Type: application/json is read (415),
-// so a web page cannot post a form to the endpoint with the user's cookies.
+// a request whose Origin names another host is refused (403) - the check
+// abap2UI5 applies to its own POSTs - and only Content-Type: application/json
+// is read (415), so a web page cannot post a form to the endpoint with the
+// user's cookies. Against DNS rebinding the Origin check does NOT help: the
+// page's Origin and the request's Host are then both the attacker's name.
+// What stops that is a Host allowlist in front - the approuter, a reverse
+// proxy - and an authentication the attacker cannot present; the mocked
+// users of `cds watch` are no such authentication (README, "Security").
 const cds = require("@sap/cds");
 const express = require("express");
 const { URL } = require("node:url");

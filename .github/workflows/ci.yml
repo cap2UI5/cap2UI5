@@ -131,7 +131,8 @@ jobs:
           spec() { [ "$1" = latest ] && echo latest || echo "^$1"; }
           npm pkg set "devDependencies.@sap/cds=$(spec "$CDS")"
           npm pkg set "dependencies.@sap/cds=$(spec "$CDS")" \
-                      "dependencies.@cap-js/sqlite=$(spec "$SQLITE")" --workspace test/project
+                      "dependencies.@cap-js/sqlite=$(spec "$SQLITE")" \
+                      --workspace test/project --workspace examples/bookshop
 
       # ---- the gates -------------------------------------------------------
       - run: npm install --no-audit --no-fund
@@ -143,7 +144,7 @@ jobs:
             '@abap2ui5/node-runtime ' + require(require.resolve('@abap2ui5/node-runtime/package.json', { paths: ['plugin'] })).version].join(', ')"
       - run: npm run lint
       # the agent endpoint's vendored snapshot code against abap2UI5/mcp-server
-      # at the commit it records (plugin/lib/agent/vendor/source.json, ADR-009)
+      # at the commit it records (agent/lib/vendor/source.json, ADR-009)
       - run: npm run agent-vendor:check
       - run: npm test
       - run: npm run cold-test
@@ -153,8 +154,9 @@ jobs:
       # @cap2ui5/cds-plugin and @abap2ui5/node-runtime are symlinks - so a
       # broken `files`, a `main` pointing at nothing or a model contribution
       # that only resolves relatively cannot fail there, and all of them fail
-      # on `npm i @cap2ui5/cds-plugin`. This packs both packages as publish
-      # would and installs them into a throwaway CAP project. It is the only
+      # on `npm i @cap2ui5/cds-plugin`. This packs the plugin, the runtime,
+      # abap2js and the agent as publish would and installs them into a
+      # throwaway CAP project. It is the only
       # step that answers "does the PACKAGE work".
       - run: npm run consumer-test
 
@@ -171,23 +173,13 @@ jobs:
           path: test/project/screenshots
           if-no-files-found: ignore
 
-  # abap2UI5/protocol's backend conformance suite against THIS checkout: the
-  # protocol's own runner (scripts/run-conformance.mjs there) starts its
-  # cap2UI5 host with the protocol's conformance apps, and
-  # scripts/conformance.mjs points that host at this checkout's plugin and the
-  # runtime built above, packed as publish packs them - nothing of the suite
-  # is copied here. A failed MUST check fails the job; a SHOULD warns.
-  #
-  # The protocol is pinned to a commit of its main: its checks move with the
-  # spec, and a new check should arrive here by a commit that bumps this SHA,
-  # not overnight. The runtime is upstream's main (or the dispatched
-  # version), so a framework fix shows here as soon as it merges.
   # The draft store on PostgreSQL. SQLite forgives what PostgreSQL does not:
   # a failed statement aborts the transaction it ran in, raw SQL meets
   # another dialect, and column names come back lower case.
   # `npm run test:postgres` is the suite
-  # less the three files that start projects without a PostgreSQL driver or
-  # wait for SQLite's own error text (test/project/package.json).
+  # less the files that start projects without a PostgreSQL driver, wait for
+  # SQLite's own error text or need a SQLite database per tenant
+  # (test/project/package.json).
   postgres:
     needs: runtime
     runs-on: ubuntu-latest
@@ -230,6 +222,17 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:postgres
 
+  # abap2UI5/protocol's backend conformance suite against THIS checkout: the
+  # protocol's own runner (scripts/run-conformance.mjs there) starts its
+  # cap2UI5 host with the protocol's conformance apps, and
+  # scripts/conformance.mjs points that host at this checkout's plugin and the
+  # runtime built above, packed as publish packs them - nothing of the suite
+  # is copied here. A failed MUST check fails the job; a SHOULD warns.
+  #
+  # The protocol is pinned to a commit of its main: its checks move with the
+  # spec, and a new check should arrive here by a commit that bumps this SHA,
+  # not overnight. The runtime is upstream's main (or the dispatched
+  # version), so a framework fix shows here as soon as it merges.
   conformance:
     needs: runtime
     runs-on: ubuntu-latest

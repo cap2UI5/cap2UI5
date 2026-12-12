@@ -18,7 +18,7 @@ scripts/assemble-runtime.sh <upstream checkout>     # or: --package X.Y.Z
 | `srv/` | the entry point `srv/host.mjs` and what it exports | the plugin boots through it: `initialize( )`, `exclusive( )`, `withSession( )`, `compress( )` (`plugin/lib/runtime.js`, `plugin/cds-plugin.js`) |
 | `output/` | the transpiled framework | what `srv/host.mjs` loads; `cl_express_icf_shim.clas.mjs` is the HTTP adapter the route calls |
 | `setup/` | `setup.mjs` | `output/init.mjs` imports `../setup/setup.mjs` — the path is fixed by upstream's `abap_transpile.json`, so the hook ships with the output |
-| `downport/` | the ABAP the output was transpiled from | `abap2js` (plugin/lib/abap2js.js) reads `z2ui5_if_client`'s types there, so an app's translation knows what `client->get( )` answers |
+| `downport/` | the ABAP the output was transpiled from | `abap2js` (abap2js/lib/abap2js.js) reads `z2ui5_if_client`'s types there, so an app's translation knows what `client->get( )` answers |
 
 The version is the framework's version: the package is a deterministic function
 of the upstream tag, like the `X.Y.Z-702` tag `release.yaml` already cuts.
@@ -26,7 +26,7 @@ of the upstream tag, like the `X.Y.Z-702` tag `release.yaml` already cuts.
 backend and `z2ui5_if_ui5_types=>c_protocol` come from one commit.
 
 `setup.mjs` wires `@abaplint/database-sqlite` as the runtime's `DEFAULT`
-connection. Measured (`examples/bookshop/bench.mjs`): with the plugin's CDS draft store
+connection. Measured (`test/project/bench.mjs`): with the plugin's CDS draft store
 installed, 200 roundtrips send it **no SQL at all** — only `rollback` and
 `endTransaction`, two per roundtrip. It stays because an ABAP app's own Open
 SQL would go there; a CAP-backed `DatabaseClient` for those is a later step.

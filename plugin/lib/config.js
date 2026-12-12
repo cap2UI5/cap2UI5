@@ -12,6 +12,7 @@
 //     "body_parser": { "limit": "10mb" },            optional, see below
 //     "compression": false,                          gzip off - the runtime's compress( )
 //     "timeout": 60000,                              ms an async main( ) may take; 0 or false: no limit
+//     "max_values": 50000,                           values one roundtrip may carry; 0 or false: no limit
 //     "agent": true                                  the MCP endpoint - @cap2ui5/agent, off by default
 //   } } }
 //
@@ -33,6 +34,39 @@ const DEFAULT_LIMIT = "10mb";
  *  waits (cds-plugin.js, roundtrip( )) - a minute is past what a browser's
  *  user and most proxies in front wait for an answer. */
 const DEFAULT_TIMEOUT = 60000;
+
+/** How many values - objects, arrays, scalars - one roundtrip may carry
+ *  (lib/budget.js). A model of a thousand rows of ten fields is 11,000; the
+ *  framework's parser takes about five seconds for 50,000, with the process
+ *  blocked. */
+const DEFAULT_MAX_VALUES = 50000;
+
+/** max_values, normalized: a count, or 0 - no limit. */
+function maxValuesOf(value) {
+  if (value === undefined || value === null) return DEFAULT_MAX_VALUES;
+  if (value === false || value === 0) return 0;
+  if (Number.isInteger(value) && value > 0) return value;
+  throw new Error("[cap2ui5] cds.requires.cap2ui5.max_values is the number of values one roundtrip may carry - " +
+    `0 or false for no limit - not ${JSON.stringify(value)}`);
+}
+
+/** The settings this plugin reads, and those CAP itself keeps in any
+ *  cds.requires entry. Anything else is a misspelling - "timout", "limit"
+ *  where body_parser.limit is meant - and fails the start: it would do nothing. */
+const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "max_values", "agent"];
+const CAPS_OWN = ["model", "kind", "impl", "credentials", "vcap", "binding", "service"];
+
+function unknownKeys(conf) {
+  const unknown = Object.keys(conf).filter((k) => !KNOWN.includes(k) && !CAPS_OWN.includes(k) && !k.startsWith("["));
+  if (conf.body_parser && typeof conf.body_parser === "object") {
+    unknown.push(...Object.keys(conf.body_parser).filter((k) => k !== "limit").map((k) => `body_parser.${k}`));
+  }
+  if (unknown.length) {
+    throw new Error(`[cap2ui5] cds.requires.cap2ui5 has ${unknown.map((k) => JSON.stringify(k)).join(", ")}, ` +
+      `which the plugin does not know - it would do nothing. The settings are ${KNOWN.join(", ")} ` +
+      "(body_parser holds limit).");
+  }
+}
 
 /** timeout, normalized: the milliseconds an async main( ) may take, or 0 - no
  *  limit. Anything else fails the start: a limit that silently is none is
@@ -57,6 +91,7 @@ function config(env = cds.env) {
   const own = env.requires?.cap2ui5;
   if (own === false) return null;
   const conf = { ...own };
+  unknownKeys(conf);
   // A route or a list of them. The shipped defaults are in cds.env already,
   // as CAP merges them; a stand-in for it in a test may leave them out, and
   // gets them here. An EMPTY list is a setting that cannot mean anything, and
@@ -82,6 +117,8 @@ function config(env = cds.env) {
     // how long an async main( ) may hold the roundtrips behind it, in ms;
     // 0 - no limit (lib/app/timeout.js, within( ))
     timeout: timeoutOf(conf.timeout),
+    // how many values one roundtrip may carry (lib/budget.js); 0 - no limit
+    maxValues: maxValuesOf(conf.max_values),
     // the MCP endpoint agents operate apps through - null, the default, is
     // no route at all; anything else is @cap2ui5/agent's to read (its
     // lib/policy.js), and the start fails where that package is missing
@@ -89,4 +126,4 @@ function config(env = cds.env) {
   };
 }
 
-module.exports = { config, DEFAULT_LIMIT, DEFAULT_TIMEOUT };
+module.exports = { config, DEFAULT_LIMIT, DEFAULT_TIMEOUT, DEFAULT_MAX_VALUES };

@@ -70,6 +70,13 @@ test("the project classifies on top - for the app on the screen and the app the 
   assert.equal(classify({ app: "ZCL_AG_RULES", event: "DELETE" }, conf({ confirm: ["DELETE"] })).policy, "forbidden");
 });
 
+test("an app that says agent: false forbids every event - also where an app an agent may start navigated into it", () => {
+  // the start app is opted in; the screen is the app that never is
+  const verdict = classify({ app: "ZCL_AG_NEVER", start: "ZCL_AG_OPEN", event: "WIPE_ALL" }, conf({ apps: ["*"] }));
+  assert.deepEqual(verdict, { policy: "forbidden", source: "the app ZCL_AG_NEVER says agents may never operate it (agent: false)" });
+  assert.equal(classify({ app: "zcl_ag_never", event: "SEARCH" }, conf()).policy, "forbidden");
+});
+
 test("a wrong option is refused when the endpoint reads it - naming the app", () => {
   // defineApp( ) of the plugin keeps the option as it is given: the plugin
   // needs nothing of this package. The endpoint reads every app's option once

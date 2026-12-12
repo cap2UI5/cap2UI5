@@ -19,6 +19,73 @@ version starts with 0, a minor release may break the API.
   asynchronously now (`@cap2ui5/cds-plugin`'s CHANGELOG). In a method other
   than `main( )` they are refused.
 
+### Fixed
+
+Where ABAP and JavaScript answer differently, the translation now answers
+as ABAP does - or refuses:
+
+- A TYPE p local keeps its decimals. `+`, `-`, `+=` and `-=` into one were
+  JavaScript float arithmetic (`0.1 + 0.2` stored `0.30000000000000004`); they
+  are rounded half away from zero to the local's decimals now, as ABAP rounds.
+  `*=` on one is refused, as `*` already was.
+- `IMPORTING VALUE( )` of a structure or table is the method's own copy: a
+  write to it reached the caller's variable.
+- `SWITCH` with more than one `WHEN` evaluated a call in its operand once per
+  `WHEN`; the operand is bound once now.
+- `LOOP AT … INTO ls` where `ls` came from `DATA(ls) = …` declared it `const`,
+  and the loop threw on its first row.
+- `LOOP AT … INTO ls WHERE a = ls-a`: the filter's row shadowed `ls`, and the
+  condition compared every row with itself.
+- An integer literal with leading zeros (`010`) was an octal number or a
+  syntax error in JavaScript.
+- `BOOLC( )` (`'X'` or `' '`, where `abap_false` is `''`), an abap_bool local
+  given anything but an abap_bool, and an own method named `main` - which is
+  `z2ui5_if_app~main` in JavaScript - are refused.
+- **Names are not case-sensitive**, as in ABAP: `ls-Name` and `ls-name` were
+  two properties, a parameter declared `IV_FIRST` another than the
+  `iv_first` a call named, and an attribute `MV_Name` a field `defineApp( )`
+  refuses. Every name is lowercase in the translation; literals and comments
+  keep their case.
+- `DATA(lv) = 'A'.` is a TYPE c of the literal's length, as ABAP types it -
+  a later `lv = 'EDIT'` keeps `'E'`. So is a `COND #` / `SWITCH #` whose
+  first THEN is a `'…'` literal.
+- A text in arithmetic makes the calculation decimal, as in ABAP: stored
+  into an integer it is rounded (`i = s + 1` with `2.7` is 4, `i *= '1.5'`
+  with 5 is 8, where the literal was rounded to 2 first); `**` is a TYPE f.
+- `COND` / `SWITCH` convert every THEN and ELSE to their type, or refuse:
+  `COND i( … ELSE lv_text )` held the text.
+- `SWITCH` compares a text and a number as numbers, as `CASE` does, or
+  refuses a number on a text.
+- `IF meth( )` is `IS NOT INITIAL`: an empty table, `"0000"` and
+  `"00000000"` were true.
+- `APPEND` converts the value to the row type: `APPEND lv TO string_table`
+  appended a number.
+- A TYPE n or c constant and `DEFAULT` are fitted as a `DATA … VALUE` is
+  (`'5'` into n LENGTH 3 is `'005'`), and a TYPE n is compared with a text as
+  a number.
+- Refused, where the translation answered otherwise: `LOOP AT … INTO` an
+  attribute or a component, `APPEND` / `INSERT LINES OF … FROM / TO`,
+  `INSERT … INTO itab` without `TABLE`, `&&=` on a TYPE c or n, and a value
+  that is no abap_bool passed to an abap_bool parameter.
+- `itab[ n ]` past the end and `substring( )` outside the text throw, as
+  `CX_SY_ITAB_LINE_NOT_FOUND` and `CX_SY_RANGE_OUT_OF_BOUNDS` do. On a table
+  of strings, a missing row read as `undefined`, and `substring( )` returned
+  less text than asked for.
+- `CO` and `CN` count the trailing blanks of a TYPE c and of a `'…'` literal:
+  a `c LENGTH 10` holding `'123'` is not `CO '0123456789'`.
+- `to_upper( )`, `to_lower( )`, `CS`, `NS` and `find( case = abap_false )`
+  change case one character at a time, as ABAP does: ``to_upper( `straße` )``
+  is `STRAßE`, not `STRASSE`.
+- `numofchar( )` does not count trailing blanks.
+- A text function converts a number argument to text, as ABAP does:
+  `strlen( lv_int )` was `undefined`.
+- `index.d.ts` declares `library( )` and the `library` option, which the
+  package exports and `abap2js( )` reads.
+- A builtin on a number literal (`strlen( 42 )`) wrote `42.length`, a syntax
+  error in the module.
+- `cap2ui5 abap2js` writes a namespaced class (`/ABC/CL_X`) as abapGit names
+  its file, `#abc#cl_x.js`, where it threw on the missing directory.
+
 ### Added
 
 - The package. The translator and the `cap2ui5 abap2js` command were part of

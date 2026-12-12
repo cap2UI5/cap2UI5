@@ -82,6 +82,76 @@ starts with 0, a minor release may break the API.
 
 ### Fixed
 
+- `index.d.ts`: `get_app( { } )` - no id - is typed as the running app,
+  which it returns, not as a Promise. The README's sample peer range for a
+  package with apps was `^0.3.0`; it is `^0.8.0`.
+- **One request could hold every user's roundtrip for minutes.** Before
+  `main( )` runs, every name in the page's query is asked of the framework's
+  `get_start_param( )`, which reads the whole query again per name - inside
+  the turn, where `timeout` does not apply. A query of 2000 names took 27
+  seconds; it is the first 64 names now, and `get_start_param( )` answers ""
+  for the rest.
+- **An `async main( )` that threw could stop the server.** Where a framework
+  call it had started (`client.get_app( id )`) still waited on the database
+  - PostgreSQL, HANA - its rejection was unhandled for that long, and
+  `cds serve` shuts down on one. It is handled from the start now, and the
+  roundtrip still answers 500.
+- A synchronous `main( )` that started `get_app( id )`,
+  `app_state_get_href( )` or a `client.raw` call left it running beside the
+  draft write, into the next roundtrip. It is waited for now; `get_app( id )`
+  and `app_state_get_href( )`, whose answer such a `main( )` cannot await,
+  refuse the roundtrip with the `await` named - as the README always said.
+- A setting under `cds.requires.cap2ui5` the plugin does not know -
+  `"timout"`, `"limit"` where `body_parser.limit` is meant - fails the start,
+  as a misspelling would otherwise do nothing.
+- `purgeDrafts( )` from a scheduled job asks the user exit for the expiry in
+  the framework's turn: outside a roundtrip, the exit's context was whichever
+  request was in the framework, or the last one.
+- **A body of hundreds of thousands of values held the whole process.** The
+  framework parses the model before any app runs, and its parser's time
+  grows faster than the count: 300,000 values in 600 KB blocked the event
+  loop - OData included - for 48 seconds. A roundtrip of more than
+  `max_values` (new setting, 50,000) is answered `413` before it reaches the
+  framework; the agent's roundtrips are counted too.
+- **A value a field cannot hold is refused, naming the field**, where it was
+  rounded, blanked or sent as something the frontend cannot read:
+  - `NaN` and `Infinity` into a number field - they reached the wire as
+    `NaN`, which is no JSON.
+  - A fraction into a field typed from an integer initial value
+    (`total = 0`): `19.99` read back as `20`, and a `cds.Decimal` as
+    PostgreSQL answers it, `"12.50"`, as `13`. Declare `t.float( )` or
+    `t.packed( )` for one.
+  - Into an abap_bool, anything but `true`/`false`, `"X"`/`" "` and `1`/`0`:
+    `" "` (abap_false) and `"false"` were `true`.
+  - `t.table( )` of a scalar, and two keys that differ only in case.
+- `""` into a `t.date( )` or `t.time( )` is the initial value, as `null` is -
+  it was eight blanks, which is not initial.
+- A `null` parameter of a client method is a parameter not given - a text
+  parameter carried it as `"null"`.
+- **What an app hands another app arrives as it was written:**
+  - `await client.get_app( id )`: an array or object read from it and
+    changed in place - `a.rows.push(…)`, `a.st.x = …` - was lost; only a
+    top-level assignment arrived.
+  - `nav_app_call( new App( ) )` ran the app's field initializers only for a
+    name or a class; a field written on the instance failed the roundtrip.
+    Both now work as by name, the written fields as presets.
+  - A structure preset into a transpiled ABAP app's attribute -
+    `nav_app_call( )`'s fields, a write to `get_app( )` - was copied by
+    position: `{ classname, url }` landed in `url` and `btn_text`. It goes
+    by component name.
+  - `nav_app_leave({ r_data: [] })` - a picker left with nothing selected -
+    and a list of scalars failed the roundtrip; they are a table of strings
+    (of integers, where every value is one) - at any depth, so
+    `r_data: { ids: [] }` is a structure with a table in it.
+- **A user exit hook that throws refuses the request**, where the framework
+  defaults stood: the exit is where a project tightens the
+  Content-Security-Policy, the security headers and the CSRF gate.
+- A draft belongs to the user id exactly as CAP names it: an id with a
+  trailing blank continued the drafts of the id without.
+- `index.d.ts` knows what runtime 1.152.0 has: `message_box_display( )`'s
+  `icon`, the events `cross_app_nav_get_links`, `set_app_full_width` and
+  `stop_timer`, and `cs_window_reason`.
+
 - **A `t.ref( )` field failed with "Casting failed, types not compatible"**
   on a runtime built with `@abaplint/runtime` 2.15 (abap2UI5's `main` after
   1.152.0). That version tells `TYPE REF TO data` apart by a `generic` flag

@@ -7,7 +7,7 @@ const { pathToFileURL } = require("url");
 const { installExit } = require("./define-exit");
 const { definedApps } = require("./define-app");
 const { bindTurn } = require("./turn");
-const { bindAbi, registerClass, objectRef } = require("./abi");
+const { bindAbi, registerClass, objectRef, classInfo } = require("./abi");
 
 const LOG = cds.log("cap2ui5");
 
@@ -167,7 +167,8 @@ async function loadApps(conf) {
     const n = await importAll(dir);
     for (const [app, cls] of before) {
       if (abap.Classes[app] === cls) continue;
-      registerClass(cls, { name: app, interfaces: cls.IMPLEMENTED_INTERFACES, attributes: cls.ATTRIBUTES, replace: true });
+      const { interfaces, attributes } = classInfo(cls);
+      registerClass(cls, { name: app, interfaces, attributes, replace: true });
       LOG.warn(`${name} defines ${app}, which ${origin.get(app)} defines already - that one stays`);
     }
     record(name);

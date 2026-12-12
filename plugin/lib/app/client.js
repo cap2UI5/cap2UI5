@@ -14,8 +14,9 @@
 // keeps _1_ from matching inside _10_.
 const crypto = require("node:crypto");
 const path = require("node:path");
-const { isPlainObject, describe, boundPath, toPlain, unwrap, wrap, isBoxed, boxOf, isFrameworkField, S } = require("./types");
+const { isPlainObject, describe, boundPath, toPlain, unwrap, wrap, isBoxed, intoBox, isFrameworkField, S } = require("./types");
 const { constants, constant, paramsOf, stringList, EVENT_CONTROL, RETIRED } = require("./interface");
+const { classInfo } = require("../abi");
 
 /** What await client.get_app( id ) answers - see there. */
 class DraftApp {}
@@ -412,6 +413,7 @@ function frameworkCall(rt, who, fn) {
   }
   if (rt.within) return rt.within(fn);
   const call = new Promise((resolve) => resolve(fn()));
+  call.who = who;
   rt.inflight.add(call);
   const done = () => rt.inflight.delete(call);
   call.then(done, done);
@@ -438,21 +440,34 @@ function pending(promise, who) {
  *  written by field name - a defineApp app through its own shapes, an ABAP
  *  one through its attributes as the transpiler stores them. */
 function storedApp(instance, who) {
-  const name = instance?.constructor?.INTERNAL_NAME ?? "the app";
+  const name = classInfo(instance?.constructor).name ?? "the app";
   const own = instance?.__shapes;
+  // what was read as an object or array is written back when the app is
+  // used - `a.rows.push(…)`, `a.s.x = …` changed the copy only, and were lost
+  const read = new Map();
+  const remember = (prop, value) => {
+    if (value !== null && typeof value === "object") read.set(prop, value);
+    return value;
+  };
   return new Proxy(new DraftApp(), {
     get(target, prop) {
-      if (prop === DRAFT_APP) return instance;
+      if (prop === DRAFT_APP) {
+        for (const [k, v] of read) presetFields(instance, { [k]: v }, who);
+        read.clear();
+        return instance;
+      }
       if (typeof prop === "symbol" || prop === "then" || prop === "toJSON") return undefined;
+      if (read.has(prop)) return read.get(prop);
       if (own) {
         if (!Object.hasOwn(own, prop) || isFrameworkField(prop)) throw new Error(notAField(who, prop, name, own));
-        return unwrap(instance[prop], own[prop]);
+        return remember(prop, unwrap(instance[prop], own[prop]));
       }
       const box = instance?.[prop.toLowerCase()];
       if (!isBoxed(box)) throw new Error(`${who}: ${prop} is not an attribute of ${name}`);
-      return toPlain(box);
+      return remember(prop, toPlain(box));
     },
     set(target, prop, value) {
+      read.delete(prop);
       presetFields(instance, { [prop]: value }, who);
       return true;
     },
@@ -467,7 +482,7 @@ const notAField = (who, k, name, own) => `${who}: ${k} is not a field of ${name}
  *  after its constructor_( ), so they win over its initializers, and into
  *  an ABAP app's attributes as the transpiler stores them. */
 function presetFields(instance, fields, who) {
-  const name = instance?.constructor?.INTERNAL_NAME ?? "the app";
+  const name = classInfo(instance?.constructor).name ?? "the app";
   const own = instance?.__shapes;
   for (const [k, v] of Object.entries(fields)) {
     if (own) {
@@ -477,7 +492,7 @@ function presetFields(instance, fields, who) {
     }
     const box = instance?.[k.toLowerCase()];
     if (!isBoxed(box)) throw new Error(`${who}: ${k} is not an attribute of ${name}`);
-    box.set(typeof v === "boolean" ? (v ? "X" : " ") : v !== null && typeof v === "object" ? boxOf(v, who) : v);
+    intoBox(box, v, `${who}: ${k}`);
   }
 }
 

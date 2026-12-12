@@ -97,7 +97,8 @@ function abap2jsCommand(argv) {
       console.error(`refused: ${e.message}`);
       continue;
     }
-    const target = path.join(o.out, `${result.name.toLowerCase()}.js`);
+    // a namespaced class (/ABC/CL_X) is named as abapGit names its file: #abc#cl_x
+    const target = path.join(o.out, `${result.name.toLowerCase().replace(/\//g, "#")}.js`);
     const before = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : null;
     if (o.check) {
       if (before !== result.code) {

@@ -15,6 +15,34 @@ version starts with 0, a minor release may break the API.
   where it said `>=0.8.0`, which let npm pair it with a plugin minor that
   may break it.
 
+### Fixed
+
+- **An app's own event named `@…` skipped the policy**: every event with a
+  leading `@` was taken for one of the client's own frontend actions, so
+  `_event("@WIPE")` was sent to the backend under a `forbidden: ["*"]`, and
+  in an app that says `agent: false`. Only the client's three actions
+  (`@CLOSE_POPUP`, `@CLOSE_POPOVER`, `@BINDING_CALL`) skip it now.
+- `purgeAgentLog( )` without `cap2ui5.AgentLog` in the model blamed
+  `cds.requires.cap2ui5: false`, which does not remove it; it names the
+  package's own model entry now. The README and ADR-009 say which switch
+  removes which table.
+- The README says what the policy restrains: the agent through this
+  endpoint. An agent that holds the user's credential and another HTTP tool
+  can post the roundtrip route itself; the README says how to give it a
+  credential that route refuses. It also no longer calls the `Origin`
+  check a defence against DNS rebinding, which it is not.
+
+- **An app that says `agent: false` could be operated once another app
+  navigated into it.** Whether an agent may reach an app was checked when it
+  started a session; on the screens after that only the event rules applied,
+  and an app with `agent: false` has none, so every event was allowed. Such
+  an app now forbids every event on its screen, whichever app the session
+  started with, and a session whose draft holds its screen is not restored.
+- **A refused value reached `cap2ui5.AgentLog`.** The values an agent enters
+  are never stored, but the refusal of one - "holds a number - "..." is
+  none" - quotes it, and the refusal went into the log as it was. The agent
+  is still told the value; the log keeps `<value>` in its place.
+
 ### Added
 
 - The package. The agent endpoint, its audit log `cap2ui5.AgentLog` and

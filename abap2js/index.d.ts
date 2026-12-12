@@ -9,7 +9,20 @@ export interface Abap2jsOptions {
   origin?: string;
   /** "esm" (the default) imports from @cap2ui5/cds-plugin, "cjs" requires it. */
   format?: "esm" | "cjs";
+  /** A library built once with library( ) - reused across classes, it reads the sources once. Takes precedence over `lib`. */
+  library?: Abap2jsLibrary;
 }
+
+/** The ABAP sources other classes are read from: the directories given and the runtime's downport/. */
+export interface Abap2jsLibrary {
+  /** Whether @abap2ui5/node-runtime's downport/ was found - abap2js( ) refuses to translate without it. */
+  frameworkFound: boolean;
+  /** The downport/ directory read for the framework's types. */
+  frameworkDir: string | null;
+}
+
+/** Index the ABAP sources in `lib` and the runtime's downport/, for abap2js( ) to reuse across classes. */
+export function library(lib?: string[]): Abap2jsLibrary;
 
 /**
  * Translate an abap2UI5 app class - a class implementing z2ui5_if_app - into

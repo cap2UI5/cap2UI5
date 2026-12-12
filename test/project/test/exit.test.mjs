@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import cds from "@sap/cds";
-import { post, serve } from "./server.mjs";
+import { SQLITE, post, serve } from "./server.mjs";
 
 
 const AUTH = { Authorization: "Basic " + Buffer.from("alice:").toString("base64") };
@@ -85,7 +85,12 @@ test("the apps still run with an exit installed", async () => {
 // for 24, the framework would have RESUMED a 20-hour-old draft that the
 // cleanup had already deleted. Rather than wait 4 hours, the test plants two
 // rows with an old createdAt and watches which side of the line each falls on.
-test("cleanup follows the exit's draft_exp_time_in_hours, not a fixed 4 hours", async () => {
+// On SQLite only: on PostgreSQL every test file shares the database, and an app
+// start of a project without this exit (add.test.mjs, start.test.mjs) cleans
+// up on 4 hours - deleting the 6-hour-old row under test. What is tested, the
+// clock the cleanup reads, does not depend on the database.
+test("cleanup follows the exit's draft_exp_time_in_hours, not a fixed 4 hours",
+  { skip: !SQLITE && "PostgreSQL: the database is shared with projects that clean up on 4 hours" }, async () => {
   await cds.connect.to("db");
   const hoursAgo = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
   const expired = "T".repeat(32);          // 30h old: past a 24h expiry
@@ -104,4 +109,11 @@ test("cleanup follows the exit's draft_exp_time_in_hours, not a fixed 4 hours", 
     .map((r) => r.id);
   assert.ok(!left.includes(expired), "a 30-hour-old draft survived a 24-hour expiry");
   assert.ok(left.includes(alive), "a 6-hour-old draft was deleted - the cleanup is still on 4 hours");
+});
+
+test("a hook that throws refuses the page, rather than serve it without the headers the exit sets", async () => {
+  const r = await page("ZCL_JS_EXIT_FAILS");
+  assert.equal(r.status, 500);
+  assert.match(s.out(), /user exit onPage failed - the request is refused[^\n]*the configuration service did not answer/);
+  assert.equal((await page("ZCL_JS_BOOKS")).status, 200, "the next page is served as before");
 });

@@ -6,7 +6,7 @@
 // is read by more people than the screen was.
 //
 // The log is also what a session is restored from after a restart
-// (lib/agent/index.js): a session can only come back for the user whose agent
+// (lib/index.js): a session can only come back for the user whose agent
 // reached it - reached( ) reads the owner's rows and nobody else's.
 //
 // RETENTION: a row older than cds.requires.cap2ui5.agent.retention days (90
@@ -102,8 +102,8 @@ async function purge({ days, now = new Date() } = {}) {
   if (!retention) return 0;
   const { AgentLog } = cds.entities("cap2ui5");
   if (!AgentLog) {
-    throw new Error("[cap2ui5] cap2ui5.AgentLog is not in the model - the plugin is switched off " +
-      "(cds.requires.cap2ui5: false), or the model is not loaded yet");
+    throw new Error("[cap2ui5] cap2ui5.AgentLog is not in the model - @cap2ui5/agent's index.cds " +
+      "(cds.requires[\"cap2ui5-agent\"].model) is not loaded, or the model is not loaded yet");
   }
   const cutoff = new Date(now.getTime() - retention * DAY).toISOString();
   return Number(await cds.run(DELETE.from(AgentLog).where({ createdAt: { "<": cutoff } }))) || 0;

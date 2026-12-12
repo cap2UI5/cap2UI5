@@ -8,13 +8,14 @@
 // with every other service. The transpiled ABAP awaits every call, so the
 // store is async.
 const cds = require("@sap/cds");
-const { outside } = require("./turn");
+const { outside, inFramework } = require("./turn");
 const { parameterBox } = require("./abi");
 const { INSERT, SELECT, UPDATE, DELETE } = cds.ql;
 
-/** A query of the store, run without the turn in the framework (lib/turn.js):
- *  the next roundtrip may use the framework while this one waits for its
- *  database - in this roundtrip's transaction, which cds.context carries. */
+/** A query of the store, run through outside( ) (lib/turn.js): where the
+ *  runtime has it, the next roundtrip may use the framework while this one
+ *  waits for its database; on a runtime without it the turn is kept. Either
+ *  way in this roundtrip's transaction, which cds.context carries. */
 const run = (query) => outside(() => cds.run(query));
 
 const S = (v = "") => new abap.types.String().set(v);
@@ -41,8 +42,9 @@ function notFound() {
  *  identity to bind a draft to here, so the roundtrip fails loudly instead. */
 const who = () => {
   const id = cds.context?.user?.id;
-  const s = id === undefined || id === null ? "anonymous" : String(id).trim();
-  if (!s) {
+  // the id as CAP has it, not trimmed: "alice " is not alice, and continued her drafts
+  const s = id === undefined || id === null ? "anonymous" : String(id);
+  if (!s.trim()) {
     throw new Error(
       "[cap2ui5] the authenticated user has no id - a draft cannot be bound to an owner",
     );
@@ -253,7 +255,9 @@ async function purge({ hours, now = new Date() } = {}) {
     throw new Error("[cap2ui5] cap2ui5.Drafts is not in the model - the plugin is switched off " +
       "(cds.requires.cap2ui5: false), or the model is not loaded yet");
   }
-  const cutoff = new Date(now.getTime() - (hours ?? await expiryHours()) * 3600 * 1000).toISOString();
+  // the user exit is asked in the framework's turn: outside a roundtrip its
+  // context would be another request's, still in the framework or the last one
+  const cutoff = new Date(now.getTime() - (hours ?? await inFramework(expiryHours)) * 3600 * 1000).toISOString();
   return Number(await run(DELETE.from(Drafts).where({ createdAt: { "<": cutoff } }))) || 0;
 }
 

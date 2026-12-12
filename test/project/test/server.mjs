@@ -68,7 +68,7 @@ export function serve() {
 
 /** whether the suite runs on SQLite, the project's own database - not on
  *  the PostgreSQL of npm run test:postgres */
-const SQLITE = (process.env.CDS_REQUIRES_DB_KIND ?? "sqlite") === "sqlite";
+export const SQLITE = (process.env.CDS_REQUIRES_DB_KIND ?? "sqlite") === "sqlite";
 
 /** The database the children of THIS test process share: a copy of the
  *  deployed db.sqlite, made on first use and removed on exit. One per test
@@ -89,8 +89,13 @@ function childDatabase() {
 /** A fresh server on a fresh port. It is started detached, in a process group
  *  of its own, so kill( ) takes the whole group - nothing keeps listening.
  *  `root` is the project it serves: this one, examples/bookshop, or a fixture project inside
- *  this repository, which finds CAP and the plugin in the workspace. */
-export async function boot(label, { port = freePort(), env = {}, root = TEST_PROJECT } = {}) {
+ *  this repository, which finds CAP and the plugin in the workspace.
+ *
+ *  Without `port` the OS picks a free one (PORT=0) and it is read from CAP's
+ *  "server listening" line: twenty files boot in parallel, and a port drawn
+ *  at random collides now and then. The OS hands out ephemeral ports, above
+ *  every port fetch( ) refuses. `port` is for a restart on the same address. */
+export async function boot(label, { port = 0, env = {}, root = TEST_PROJECT } = {}) {
   const db = root === TEST_PROJECT && SQLITE ? { CDS_REQUIRES_DB_CREDENTIALS_URL: childDatabase() } : {};
   const p = spawn(process.execPath, [SERVE], {
     cwd: root,
@@ -104,13 +109,26 @@ export async function boot(label, { port = freePort(), env = {}, root = TEST_PRO
   const kill = (signal = "SIGKILL") => { try { process.kill(-p.pid, signal); } catch { /* already gone */ } };
   for (let i = 0; i < 60; i++) {
     await sleep(1000);
-    if (out.includes("server listening")) {
-      return { port, url: `http://127.0.0.1:${port}/rest/root/z2ui5`, out: () => out, kill, label, seconds: i + 1 };
+    const listening = /server listening on[^\n]*?:\/\/[^:/\s']+:(\d+)/.exec(out);
+    if (listening) {
+      const at = Number(listening[1]);
+      return { port: at, url: `http://127.0.0.1:${at}/rest/root/z2ui5`, out: () => out, kill, label, seconds: i + 1 };
     }
     if (p.exitCode !== null) throw new Error(`${label} died:\n${out.slice(-1500)}`);
   }
   kill();
   throw new Error(`${label} never started:\n${out.slice(-1500)}`);
+}
+
+/** Until `re` is in the server's log - out( ) of serve( ) or boot( ) - for a
+ *  test that needs one roundtrip to be inside main( ) before it sends the
+ *  next: two requests sent one after the other can arrive the other way
+ *  round. Throws after `ms`. */
+export async function logged(server, re, ms = 10000) {
+  for (const end = Date.now() + ms; !re.test(server.out());) {
+    if (Date.now() > end) throw new Error(`not in the log after ${ms} ms: ${re}`);
+    await sleep(20);
+  }
 }
 
 /** One abap2UI5 roundtrip. No id = app start; with id = the follow-up event.

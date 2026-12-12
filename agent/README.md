@@ -84,15 +84,17 @@ The answer is **agent snapshot v1**, specified in the MCP server's
 `fields` (id, model path, label, kind, value, editable, choices), `actions`
 (event, arguments, label, enabled, row scope), `tables` (columns, the first
 rows, selection), `messages`, `texts`, `unsupported`, and `pending`. It is
-not reimplemented here: the plugin carries the MCP server's own
+not reimplemented here: this package carries the MCP server's own
 `viewxml.mjs`, `snapshot.mjs` and `appclient.mjs`, vendored unchanged at a
-recorded commit (`lib/agent/vendor/`, `npm run agent-vendor`), and adds one
+recorded commit (`lib/vendor/`, `npm run agent-vendor`), and adds one
 key - an action an app or the settings classify `confirm` or `forbidden`
 carries `"policy"`, as in the ABAP addon. `values` address a field by id,
 model path or name, a table cell as `"<table>/<row>/<COLUMN>"`; `event` is an
 event name or an action id; values without an event stay pending, as typing
-does in the browser. Every refusal is a tool result with `isError` and a
-sentence naming what is allowed, and a refused act sends nothing.
+does in the browser. Every refusal of a call to a tool is a tool result with
+`isError` and a sentence naming what is allowed, and a refused act sends
+nothing; a tool that does not exist, or `arguments` that are no object, is a
+JSON-RPC error (`-32602`), as MCP has it.
 
 ### Security model
 
@@ -112,6 +114,13 @@ sentence naming what is allowed, and a refused act sends nothing.
   agent prepared - and the human checks it and presses the button. Anybody
   else gets a fresh app: the draft store serves a draft to its owner only.
   Values the agent left pending are not in the draft; the refusal lists them.
+  The policy restrains the agent *through this endpoint*: the agent acts
+  with the user's credential, and an agent that holds that credential and
+  any other HTTP tool can post the roundtrip route itself, where every
+  event is the user's. Give an agent a credential it cannot use there - a
+  role of its own that `roles` leaves out of the UI, or an OAuth client of
+  its own - where the policy must hold against an agent that does not
+  cooperate.
 - **Sessions are owner-scoped.** Each user has a client of their own; a
   session id of another user's is "unknown", exactly as a missing one.
 - **Audit:** every call writes a row to `cap2ui5.AgentLog` - time, user, the
@@ -124,7 +133,11 @@ sentence naming what is allowed, and a refused act sends nothing.
   days are deleted - see below.
 - **Browser-side abuse is refused:** a request whose `Origin` names another
   host gets 403, and only `Content-Type: application/json` is read (415), so
-  a web page cannot drive the endpoint with a user's cookies.
+  a web page cannot drive the endpoint with a user's cookies. This is no
+  defence against DNS rebinding, where the page's origin and the request's
+  host are both the attacker's name: put a Host allowlist in front (the
+  approuter, a reverse proxy), and do not serve the mocked users of
+  `cds watch` - which anybody can present - beyond your own machine.
 
 ### Sessions and restarts
 

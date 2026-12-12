@@ -443,9 +443,9 @@ ENDCLASS.
     title = |first: { t_tab[ pos ]-title }|.
     DATA(t_skipped) = client->get( )-t_model_skipped.
     title = t_skipped[ 2 ]-value.`), { file: "zcl_js_tabexpr.clas.abap" }).code;
-  assert.match(code, /this\.title = this\.t_tab\[0\]\.title;/, "a literal index, counted from 0 in JavaScript");
-  assert.match(code, /this\.t_tab\[\(this\.pos\) - 1\]\.title/, "an index that is an expression");
-  assert.match(code, /this\.title = t_skipped\[1\]\.value;/, "a table of the client's own types");
+  assert.match(code, /this\.title = _row\(this\.t_tab, 1\)\.title;/, "a literal index, counted from 1 by _row( )");
+  assert.match(code, /_row\(this\.t_tab, this\.pos\)\.title/, "an index that is an expression");
+  assert.match(code, /this\.title = _row\(t_skipped, 2\)\.value;/, "a table of the client's own types");
   assert.throws(() => abap2js(cls("    title = t_tab[ price = 1 ]-title."), { file: "zcl_js_tabexpr.clas.abap" }),
     /a table expression other than itab\[ index \] is not supported yet/);
 });
@@ -501,4 +501,134 @@ test("cap2ui5 abap2js: writes the module, --check holds it, a refusal is exit 1"
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("ABAP's semantics where JavaScript's differ: rounding, copies, one evaluation, the loop's own row", () => {
+  const translate = (data, body, impl = "") => abap2js(`CLASS zcl_js_sem DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES z2ui5_if_app.
+    TYPES: BEGIN OF ty_s, a TYPE string, END OF ty_s.
+    TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH EMPTY KEY.
+    DATA mt TYPE ty_t.
+    DATA mv TYPE string.
+${data}
+  PROTECTED SECTION.
+  PRIVATE SECTION.
+ENDCLASS.
+CLASS zcl_js_sem IMPLEMENTATION.
+  METHOD z2ui5_if_app~main.
+${body}
+  ENDMETHOD.
+${impl}
+ENDCLASS.
+`, { file: "zcl_js_sem.clas.abap", format: "cjs" }).code;
+  const refused = (data, body, impl) => {
+    try { translate(data, body, impl); } catch (e) { if (e instanceof Abap2jsError) return e.message; throw e; }
+    return null;
+  };
+
+  // a TYPE p local keeps its decimals - 0.1 + 0.2 is 0.3, not 0.30000000000000004
+  const packed = translate("", `    DATA lv TYPE p LENGTH 8 DECIMALS 2.
+    DATA lw TYPE p LENGTH 8 DECIMALS 2.
+    lv = '0.1'. lw = '0.2'. lv = lv + lw. lv += lw. lv -= '-1.005'.
+    mv = |{ lv }|.`);
+  assert.match(packed, /lv = _roundP\(lv \+ lw, 2\);/);
+  assert.match(packed, /lv = _roundP\(lv - \(-1\.01\), 2\);|lv = _roundP\(lv - -1\.01, 2\);/);
+  const roundP = new Function(`${packed.match(/^const _roundP = .*$/m)[0]} return _roundP;`)();
+  assert.equal(roundP(0.1 + 0.2, 2), 0.3);
+  assert.equal(roundP(1.005, 2), 1.01, "half away from zero, as ABAP rounds");
+  assert.equal(roundP(-1.235, 2), -1.24);
+  assert.match(refused("", "    DATA lv TYPE p LENGTH 8 DECIMALS 2.\n    lv *= 3."), /\*= on a TYPE p is not supported/);
+  assert.match(translate("", "    DATA lv TYPE i.\n    lv = 010.\n    IF lv <= 05. ENDIF."), /lv = 10;[\s\S]*lv <= 5/,
+    "a literal with leading zeros is no octal number in JavaScript");
+
+  // IMPORTING VALUE( ) is the method's copy: its writes do not reach the caller's variable
+  const byValue = translate("    DATA ms TYPE ty_s.\n    METHODS set IMPORTING VALUE(is) TYPE ty_s VALUE(it) TYPE ty_t iv TYPE string.",
+    "    set( is = ms it = mt iv = `x` ).", "  METHOD set.\n    is-a = iv.\n    APPEND is TO it.\n  ENDMETHOD.");
+  assert.match(byValue, /^ {2}set\(\{ is, it, iv \} = \{\}\) \{\n {4}is = \{ \.\.\.is \};\n {4}it = it\.map\(\(r\) => \(\{ \.\.\.r \}\)\);$/m);
+
+  // SWITCH evaluates its operand once - a call in it is not repeated per WHEN
+  const sw = translate("    METHODS get RETURNING VALUE(r) TYPE i.",
+    "    mv = SWITCH #( get( ) WHEN 1 THEN `a` WHEN 2 THEN `b` ELSE `c` ).", "  METHOD get.\n    r = 1.\n  ENDMETHOD.");
+  assert.match(sw, /\(\(_switch\) => \(_switch === 1 \? "a" : _switch === 2 \? "b" : "c"\)\)\(this\.get\(\)\)/);
+
+  // LOOP AT … INTO a variable declared earlier writes it: let, not const - and WHERE reads it as it was
+  const loop = translate("", "    DATA(ls) = VALUE ty_s( a = `x` ).\n    LOOP AT mt INTO ls WHERE a = ls-a.\n    ENDLOOP.\n    mv = ls-a.");
+  assert.match(loop, /let ls = /);
+  assert.match(loop, /for \(ls of this\.mt\.filter\(\(_where_row\) => _where_row\.a === ls\.a\)\)/);
+
+  // what JavaScript would answer otherwise, refused
+  assert.match(refused("", "    mv = boolc( mv IS INITIAL )."), /BOOLC\( \) is not supported/);
+  assert.match(refused("    DATA mb TYPE abap_bool.", "    DATA lb TYPE abap_bool.\n    lb = mv."), /only 'X' is abap_true/);
+  assert.match(refused("    METHODS main.", "", "  METHOD main.\n  ENDMETHOD."), /a method named main is not supported/);
+});
+
+test("ABAP's answer where JavaScript's differs: names in any case, TYPE c and n, text in arithmetic, predicative calls", () => {
+  const ty = "    TYPES: BEGIN OF ty, name TYPE string, END OF ty.";
+  const cases = [
+    // ABAP names are not case-sensitive - ls-Name and ls-name were two properties, IV_FIRST another parameter
+    [ty, "    DATA ls TYPE ty.\n    ls-Name = 'x'.\n    client->message_box_display( ls-name && '/' && ls-NAME ).", "x/x"],
+    ["    METHODS greet IMPORTING IV_FIRST TYPE string IV_LAST TYPE string RETURNING VALUE(r) TYPE string.",
+      "    client->message_box_display( greet( iv_first = 'a' iv_last = 'b' ) ).", "ab",
+      "  METHOD greet.\n    r = iv_first && iv_last.\n  ENDMETHOD."],
+    // DATA( ) of a '…' literal is a TYPE c of its length
+    ["", "    DATA(lv) = 'A'.\n    lv = 'EDIT'.\n    client->message_box_display( lv ).", "E"],
+    // a text in arithmetic is a decimal number, rounded into an integer
+    ["", "    DATA(s) = `2.7`.\n    DATA i TYPE i.\n    i = s + 1.\n    DATA j TYPE i VALUE 5.\n    j *= '1.5'.\n" +
+      "    client->message_box_display( |{ i } { j }| ).", "4 8"],
+    // TYPE n: a constant is padded, and compared with a text as a number
+    ["    CONSTANTS c_n TYPE n LENGTH 3 VALUE '5'.", "    DATA lv_n TYPE n LENGTH 3 VALUE 5.\n    DATA lv_s TYPE string VALUE `5`.\n" +
+      "    IF lv_n = c_n AND lv_n = lv_s.\n      client->message_box_display( `equal` ).\n    ENDIF.", "equal"],
+    // a predicative call is IS NOT INITIAL - an empty table is not true
+    ["    METHODS rows RETURNING VALUE(r) TYPE string_table.",
+      "    IF rows( ).\n      client->message_box_display( `rows` ).\n    ELSE.\n      client->message_box_display( `none` ).\n    ENDIF.", "none",
+      "  METHOD rows.\n  ENDMETHOD."],
+    // APPEND converts to the row type; SWITCH compares a text with a number as numbers
+    ["", "    DATA lt TYPE string_table.\n    DATA lv TYPE i VALUE 5.\n    APPEND lv TO lt.\n    DATA(k) = 1.\n" +
+      "    client->message_box_display( SWITCH string( k WHEN lt[ 1 ] - 4 THEN `one` ELSE `other` ) && lt[ 1 ] ).", "one5"],
+  ];
+  for (const [decl, body, expected, methods] of cases) {
+    assert.equal(run(decl, body, "", methods).shown, expected, body);
+  }
+  const refused = (decl, body, methods = "") => {
+    try { run(decl, body, "", methods); } catch (e) { if (e instanceof Abap2jsError) return e.message; throw e; }
+    return null;
+  };
+  assert.match(refused("    TYPES: BEGIN OF ty, a TYPE string, END OF ty.\n    DATA mv TYPE ty.\n" +
+    "    DATA mt TYPE STANDARD TABLE OF ty WITH EMPTY KEY.", "    LOOP AT mt INTO mv.\n    ENDLOOP."), /LOOP AT … INTO an attribute or a component/);
+  assert.match(refused("", "    DATA lt TYPE string_table.\n    DATA l2 TYPE string_table.\n    APPEND LINES OF lt FROM 2 TO l2."),
+    /APPEND LINES OF … FROM \/ TO/);
+  assert.match(refused("", "    DATA lt TYPE string_table.\n    INSERT `x` INTO lt."), /INSERT … INTO itab without TABLE/);
+  assert.match(refused("", "    DATA c TYPE c LENGTH 3.\n    c &&= 'cd'."), /&&= on a TYPE c/);
+  assert.match(refused("    METHODS check IMPORTING iv TYPE abap_bool.", "    DATA c TYPE c LENGTH 1 VALUE 'X'.\n    check( c ).",
+    "  METHOD check.\n  ENDMETHOD."), /passed to iv, an abap_bool, is not supported/);
+  assert.match(refused("", "    DATA s TYPE string VALUE `01`.\n    client->message_box_display( SWITCH string( s WHEN 1 THEN `one` ELSE `x` ) )."),
+    /a number in a WHEN of a SWITCH on a text/);
+  assert.match(refused("", "    DATA s TYPE string VALUE `2`.\n    DATA i TYPE i.\n    DATA n TYPE i VALUE 2.\n" +
+    "    i = COND #( WHEN n = 1 THEN 1 ELSE s )."), /a TYPE string moved into a TYPE int/);
+});
+
+test("ABAP's answer for text: CO counts a TYPE c's blanks, case changes one character at a time, a row or an offset that is not there throws", () => {
+  const cases = [
+    // a c LENGTH 10 holding '123' has seven blanks, which '0123456789' does not hold - the literal's own blank counts
+    ["", "    DATA lv TYPE c LENGTH 10 VALUE '123'.\n" +
+      "    client->message_box_display( COND #( WHEN lv CO '0123456789' THEN `co` ELSE `no` ) && COND #( WHEN lv CO '0123456789 ' THEN `co` ELSE `no` ) &&\n" +
+      "      COND #( WHEN `1 2` CN '0123456789 ' THEN `cn` ELSE `no` ) ).", "nocono"],
+    // ß has no upper case of one character: ABAP keeps it, JavaScript wrote SS - and CS found SS in it
+    ["", "    client->message_box_display( to_upper( `straße` ) && COND #( WHEN `straße` CS `SS` THEN `cs` ELSE `-` ) && to_lower( `ÄB` ) ).", "STRAßE-äb"],
+    // numofchar( ) counts no trailing blanks; strlen( ) of a string does
+    ["", "    client->message_box_display( |{ numofchar( `ab  ` ) } { strlen( `ab  ` ) }| ).", "2 4"],
+    ["", "    client->message_box_display( substring( val = `abcd` off = 1 len = 2 ) && substring( val = `abcd` off = 4 ) ).", "bc"],
+    // a text function converts a number to text first - lv.length was undefined
+    ["", "    DATA lv TYPE i VALUE 42.\n    client->message_box_display( |{ strlen( lv ) }| && substring( val = lv off = 1 ) ).", "22"],
+  ];
+  for (const [decl, body, expected] of cases) assert.equal(run(decl, body).shown, expected, body);
+  assert.throws(() => run("", "    DATA lt TYPE string_table.\n    APPEND `a` TO lt.\n    client->message_box_display( lt[ 2 ] )."),
+    /CX_SY_ITAB_LINE_NOT_FOUND: the table has no row 2/);
+  assert.throws(() => run("", "    DATA lt TYPE string_table.\n    DATA(i) = 0.\n    client->message_box_display( lt[ i ] )."),
+    /CX_SY_ITAB_LINE_NOT_FOUND: the table has no row 0/);
+  assert.throws(() => run("", "    client->message_box_display( substring( val = `abc` off = 2 len = 5 ) )."),
+    /CX_SY_RANGE_OUT_OF_BOUNDS: substring\( off = 2 len = 5 \) of a text of 3/);
+  assert.throws(() => run("", "    client->message_box_display( substring( val = `abc` off = 4 ) )."),
+    /CX_SY_RANGE_OUT_OF_BOUNDS: substring\( off = 4 \)/);
 });

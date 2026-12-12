@@ -37,7 +37,7 @@ describes the screen, and as whom the agent acts.
    abap2UI5/mcp-server at the commit `source.json` records (first `9ca6cdf`,
    then `6bd3cc3` for the selection dialogs and message lists, then
    `ea4e9fa`, the same code squashed onto mcp-server's main) are copied
-   unchanged into `plugin/lib/agent/vendor/` by `scripts/vendor-agent.mjs`,
+   unchanged into `agent/lib/vendor/` (`plugin/lib/agent/vendor/` when this was decided) by `scripts/vendor-agent.mjs`,
    behind a header naming repository, path and commit; `source.json` records the sha256 of
    each, and `agent-vendor.test.mjs` fails on a hand edit (`npm run
    agent-vendor:check` compares with upstream). It is the extension's recipe.
@@ -111,10 +111,9 @@ describes the screen, and as whom the agent acts.
    purge is idempotent and needs neither its persistence nor its retries.
 
 9. **The `cap2ui5_AgentLog` table stays in every project's model, the
-   endpoint on or off.** Making it conditional was considered: the model
-   comes in as `cds.requires.cap2ui5.model`, one entry for `index.cds`, and
-   the plugin could split the log into a second file and add it only where
-   `agent` is set. It stays unconditional because:
+   endpoint on or off.** Making it conditional was considered: the plugin
+   could add the log's model only where `agent` is set. It stays
+   unconditional because:
    - **The database is built where the server does not run.** `cds build
      --production` turns the model into `.hdbtable` files in CI or the MTA
      build; the endpoint is switched on where the server runs, often by an
@@ -135,8 +134,13 @@ describes the screen, and as whom the agent acts.
      resolved in every command that compiles it (`cds build`, `cds deploy`,
      `cds watch`, an MTX sidecar's extension build), which CAP does not
      document. `cap2ui5.Drafts` is unconditional for the same reason.
-   - An empty table costs nothing, and `cds.requires.cap2ui5: false` - CAP's
-     documented switch - still removes both tables with the plugin.
+   - An empty table costs nothing.
+
+   *Since the agent became its own package, `@cap2ui5/agent`:*
+   the log is in the agent's `index.cds`, which its `package.json` adds as
+   `cds.requires["cap2ui5-agent"].model` - unconditional, as above, wherever
+   the package is installed. `cds.requires.cap2ui5: false` removes the
+   plugin's `cap2ui5.Drafts`, not the log; uninstalling the package does.
 
 ## Consequences
 

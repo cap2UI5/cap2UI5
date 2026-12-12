@@ -76,7 +76,7 @@ const { t, isBoxed, shapeOf, initialOf, wrap, fieldNameError, abapName, isFramew
 const { z2ui5_if_client } = require("./app/interface");
 const { MAIN_TIMEOUT, limits, configure, within: timed } = require("./app/timeout");
 const { outside } = require("./turn");
-const { registerClass, attribute } = require("./abi");
+const { registerClass, attribute, classInfo } = require("./abi");
 const { before } = require("./app/before");
 const { roundtripState, createClient } = require("./app/client");
 const { instanceProxy } = require("./app/proxy");
@@ -123,6 +123,8 @@ function definedApps() {
 /** Marks a class defineApp( ) registered - a global symbol, so that a second
  *  copy of the plugin recognises the first one's apps. */
 const DEFINED = Symbol.for("cap2ui5.defineApp");
+/** Marks an instance whose constructor_( ) ran - lib/app/flush.js, appRef( ) */
+const CONSTRUCTED = Symbol.for("cap2ui5.constructed");
 
 function defineApp(name, cls, opts = {}) {
   const INTERNAL = String(name).toUpperCase();
@@ -167,9 +169,9 @@ function defineApp(name, cls, opts = {}) {
         // an ABAP class has the same attributes on every instance, and the
         // framework serializes an instance by the class's ATTRIBUTES
         const own = Object.keys(attrs).sort().join();
-        if (own !== Object.keys(App.ATTRIBUTES).sort().join()) {
+        if (own !== Object.keys(classInfo(App).attributes).sort().join()) {
           throw new Error(`defineApp(${INTERNAL}): this instance has the fields ${Object.keys(attrs).join(", ")} ` +
-            `and the first one had ${Object.keys(App.ATTRIBUTES).join(", ")} - every instance of an app has the ` +
+            `and the first one had ${Object.keys(classInfo(App).attributes).join(", ")} - every instance of an app has the ` +
             `same fields, declared in the class, as an ABAP class has the same attributes`);
         }
       } else {
@@ -191,6 +193,7 @@ function defineApp(name, cls, opts = {}) {
      *  and the draft restore does not (see withInitial). */
     async constructor_() {
       for (const [f, v] of Object.entries(this.__initial)) wrap(this[f], v, this.__shapes[f], `this.${f}`);
+      Object.defineProperty(this, CONSTRUCTED, { value: true, configurable: true });
       return this;
     }
 
@@ -202,9 +205,14 @@ function defineApp(name, cls, opts = {}) {
       const client = createClient(rt);
       try {
         const running = userMain.call(plain, client);
+        // handled from the start: an async main( ) that throws while a framework
+        // call it started still waits on the database would otherwise be an
+        // unhandled rejection - which stops cds serve. Awaited below, it still throws.
+        if (typeof running?.then === "function") running.then(null, () => {});
         // An async main( ) waits for something - its own query, mostly - and
-        // does so WITHOUT the turn in the framework (lib/turn.js): the next
-        // roundtrip runs meanwhile. What it calls on client.raw then goes
+        // does so through outside( ) (lib/turn.js): where the runtime has it,
+        // without the turn, and the next roundtrip runs meanwhile; on one
+        // without it the turn is kept. What it calls on client.raw then goes
         // through within( ), in this roundtrip's state; within its time limit.
         if (typeof running?.then === "function") {
           // a framework call main( ) started while it held the turn finishes
@@ -218,6 +226,17 @@ function defineApp(name, cls, opts = {}) {
               rt.within = null;
             }
           });
+        } else if (rt.inflight.size) {
+          // what a synchronous main( ) started finishes before the roundtrip
+          // goes on - a client.raw call, which a transpiled app makes without
+          // waiting, and get_app( id ) / app_state_get_href( ), whose answer it
+          // cannot await: those are refused, naming the await
+          const calls = [...rt.inflight];
+          await Promise.allSettled(calls);
+          const unawaited = calls.find((c) => !String(c.who).startsWith("client.raw."));
+          if (unawaited) {
+            throw new Error(`${unawaited.who} is asynchronous and this main( ) is not - declare async main( ) and await ${unawaited.who}`);
+          }
         }
         writeBack();
         await flush(rt);

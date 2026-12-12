@@ -1,7 +1,7 @@
 // After main( ): the placeholders it was handed are resolved by the
 // framework's own calls, in the order it made them, and the commands it
 // recorded are made in that order - lib/app/client.js records them.
-const { boundPath, boxOf, S, B, stringTable } = require("./types");
+const { boundPath, boxOf, isBoxed, S, B, stringTable } = require("./types");
 const { stringList } = require("./interface");
 const { boxIn, DRAFT_APP, TOK_LEFT, presetFields, atCallSite } = require("./client");
 const { renderOf } = require("../view-builder");
@@ -129,6 +129,18 @@ async function flush(rt) {
     const stored = app?.[DRAFT_APP];          // await client.get_app( id )
     if (stored) {
       instance = stored;
+    } else if (app !== plain && app?.__shapes && !app[Symbol.for("cap2ui5.constructed")]) {
+      // `new Other()` the app built itself: the framework runs no constructor_( )
+      // for it, so its initializers were missing - and a field it wrote,
+      // `o.title = "x"`, replaced the box. Constructed here, the writes preset.
+      const written = {};
+      for (const [f, shape] of Object.entries(app.__shapes)) {
+        if (isBoxed(app[f])) continue;
+        written[f] = app[f];
+        app[f] = shape.make();
+      }
+      await app.constructor_();
+      presetFields(app, written, "client.nav_app_call( )");
     } else if (typeof app === "string" || typeof app === "function") {
       const Cls = typeof app === "function" ? app : abap.Classes[app.toUpperCase()];
       if (!Cls) {

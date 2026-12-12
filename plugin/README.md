@@ -169,7 +169,9 @@ What is JavaScript's own, and why:
   `_bind( )` does not find - names the line of `main( )` that made it.
 - **`client.get_start_param( name )`** answers the framework's own lookup -
   the URL query, the launchpad's startupParameters, the intent's query - for
-  every name those three carry, asked before `main( )` runs.
+  every name those three carry, asked before `main( )` runs - the first 64
+  of them: the framework reads the query again per name, before
+  `timeout` applies, so a URL of thousands would hold every roundtrip.
 - **Two answers are asynchronous: `await client.get_app( id )` and
   `await client.app_state_get_href( )`.** The first reads the app behind a
   draft id from the draft store - its fields read as plain values and can be
@@ -320,14 +322,14 @@ the same one:
 
 ```json
 "cap2ui5": { "apps": "srv/apps" },
-"peerDependencies": { "@cap2ui5/cds-plugin": "^0.3.0" }
+"peerDependencies": { "@cap2ui5/cds-plugin": "^0.8.0" }
 ```
 
 The range moves in lockstep with the plugin's minor version, and stays that
-narrow on purpose: `^0.3.0` is 0.3.x only, and while the plugin is 0.x a
+narrow on purpose: `^0.8.0` is 0.8.x only, and while the plugin is 0.x a
 minor release may break the API an app is written against (the CHANGELOG
-says so, and the release after 0.3.1 does: only bound fields are sent to
-the browser, and a camelCase field is refused). A range like `>=0.3.0 <1` would let npm install
+says so, and the release after 0.3.1 did: only bound fields are sent to
+the browser, and a camelCase field is refused). A range like `>=0.8.0 <1` would let npm install
 a plugin the package's apps have never run on, and they would break where
 they are used instead of at `npm install`. So a package with apps publishes
 a release for each plugin minor, with the range that names it; from 1.0 on,
@@ -387,7 +389,8 @@ Under `cds.requires.cap2ui5` - in `package.json`, a `.cdsrc.json`, a profile or
 | `routes` | `/sap/bc/z2ui5`, `/rest/root/z2ui5` | where the roundtrip answers |
 | `body_parser.limit` | CAP's `cds.server.body_parser.limit`, else `10mb` | the largest roundtrip body; a larger one gets 413 |
 | `compression` | `true` | gzip for the page and the roundtrips, where the browser accepts it; `false` leaves compressing to a proxy in front |
-| `timeout` | `60000` | the milliseconds an app's async `main( )` may take. Roundtrips run one at a time per process, so a `main( )` that waits holds everybody else's; past the limit its roundtrip is given up with a 504, its draft is not written and the next one runs. `0` or `false` is no limit. A roundtrip that waited a second or more for its turn is logged as a warning |
+| `timeout` | `60000` | the milliseconds an app's async `main( )` may take. Roundtrips run one at a time per process, so a `main( )` that waits holds everybody else's; past the limit its roundtrip is given up with a 504, its draft is not written and the next one runs. `0` or `false` is no limit. A roundtrip that came in behind others and took a second or more - its wait and its own `main( )` - is logged as a warning |
+| `max_values` | `50000` | how many values - objects, arrays and scalars - one roundtrip may carry; more is answered `413` before the framework parses it. Its parser blocks the process, and the time grows faster than the count: 50,000 took about five seconds, 300,000 in a 600 KB body 48. A model of a thousand rows of ten fields is 11,000. `0` or `false` is no limit |
 | `agent` | off | the MCP endpoint for AI agents - `true` or `{ path, apps, confirm, forbidden, retention }`; needs the package `@cap2ui5/agent`, see [Agents](#agents-the-mcp-endpoint) |
 
 `"cap2ui5": false` switches the plugin off: no route, and no `cap2ui5.Drafts`
