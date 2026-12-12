@@ -20,7 +20,7 @@ pins.
 
 `--no-install` makes npx run the project's `cap2ui5` or fail - never
 download one. Without it, `npx cap2ui5`
-where the plugin is not installed fetches and runs whatever npm has under the
+where `@cap2ui5/abap2js` is not installed fetches and runs whatever npm has under the
 unscoped name `cap2ui5`, and that name is no longer this package's. In a
 `package.json` script the command is `cap2ui5 abap2js …`, which runs the
 installed one as well.

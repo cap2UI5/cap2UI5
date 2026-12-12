@@ -84,9 +84,9 @@ The answer is **agent snapshot v1**, specified in the MCP server's
 `fields` (id, model path, label, kind, value, editable, choices), `actions`
 (event, arguments, label, enabled, row scope), `tables` (columns, the first
 rows, selection), `messages`, `texts`, `unsupported`, and `pending`. It is
-not reimplemented here: the plugin carries the MCP server's own
+not reimplemented here: this package carries the MCP server's own
 `viewxml.mjs`, `snapshot.mjs` and `appclient.mjs`, vendored unchanged at a
-recorded commit (`lib/agent/vendor/`, `npm run agent-vendor`), and adds one
+recorded commit (`lib/vendor/`, `npm run agent-vendor`), and adds one
 key - an action an app or the settings classify `confirm` or `forbidden`
 carries `"policy"`, as in the ABAP addon. `values` address a field by id,
 model path or name, a table cell as `"<table>/<row>/<COLUMN>"`; `event` is an

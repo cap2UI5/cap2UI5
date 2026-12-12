@@ -82,8 +82,8 @@ plugin loads `.js`, `.mjs` and `.cjs` alike.
 `cds watch` prints the address of every app, and the user to log in as:
 
 ```
-[cap2ui5] BOOKS  http://localhost:4004/sap/bc/z2ui5?app_start=BOOKS
-[cap2ui5] development login: alice (empty password)
+[cap2ui5] - BOOKS  http://localhost:4004/sap/bc/z2ui5?app_start=BOOKS
+[cap2ui5] - development login: alice (empty password)
 ```
 
 Only in development; a production profile prints neither. The full example is
@@ -205,7 +205,7 @@ npm test                                       # ABI gates, auth, config, books,
 npm run cold-test                              # state AND the app stack through SIGKILL, ABAP control included
 npm run bench -- 100                           # ms per roundtrip
 npm run bench -- --rows 2000                   # one table of 2000 rows: time and wire size per roundtrip
-npm run consumer-test                          # pack both packages, install them into a throwaway CAP project, drive a roundtrip
+npm run consumer-test                          # pack the four packages, install them into a throwaway CAP project, drive a roundtrip
 npm run conformance -- <protocol checkout>     # abap2UI5/protocol's backend conformance suite against this checkout (a throwaway clone)
 npm run test:browser                           # real Chromium against the framework's own page
 npm start                                      # http://localhost:4004/rest/root/z2ui5?app_start=ZCL_JS_BOOKS
@@ -223,8 +223,8 @@ npm start                                      # http://localhost:4004/rest/root
 | Restart mid-navigation | A is killed **inside a called app**; B, which never built the stack, unwinds it and carries the picked value home — the whole app stack is in the draft, not in memory |
 | Concurrency | three users interleaved in one process, every answer to its owner |
 | Navigation | `navTo` / `navBack` carrying a result, popups and nested views — on the wire and in the browser |
-| **As published** | both packages packed, installed into a CAP project that has never heard of this repository, and driven through a roundtrip - the plugin found as a cds-plugin from `node_modules`, `index.cds` in the project's model, the runtime the plugin pins, the type declarations and changelog in the package, 401 for an anonymous caller (`scripts/consumer-test.mjs`) |
-| **Protocol conformance** | abap2UI5/protocol's backend suite, run by its own runner against this checkout's packages with the protocol's conformance apps: 74 checks passed, 0 failed, 1 SHOULD warning (`error.details`, the deliberately bare body of an app's exception) at profile `ui5` (`scripts/conformance.mjs`, the CI job `conformance`) |
+| **As published** | the plugin, the runtime, abap2js and the agent packed, installed into a CAP project that has never heard of this repository, and driven through a roundtrip - the plugin found as a cds-plugin from `node_modules`, `index.cds` in the project's model, the runtime the plugin pins, the type declarations and changelog in the package, 401 for an anonymous caller (`scripts/consumer-test.mjs`) |
+| **Protocol conformance** | abap2UI5/protocol's backend suite, run by its own runner against this checkout's packages with the protocol's conformance apps: 89 checks passed, 0 failed, 1 SHOULD warning (`error.details`, the deliberately bare body of an app's exception) at profile `ui5` (`scripts/conformance.mjs`, the CI job `conformance`) |
 | CAP versions | the suite and the consumer test on `@sap/cds` 9 and 10, Node 22 and 24 (the CI matrix) |
 | Browser | renders in Chromium — the page the framework serves on GET, UI5 booted; MessageBox, table, a `sap.m.Dialog` popup, and a navigation round trip that comes back with the choice |
 
