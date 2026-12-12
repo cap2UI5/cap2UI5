@@ -8,6 +8,8 @@ const { S, readState } = require("./types");
 
 /** @param c the transpiled z2ui5_if_client of this roundtrip
  *  @returns the answers the client hands out during main( ) */
+const MAX_START_PARAMS = 64;
+
 async function before(c) {
   // ---- resolve the queries that CAN be resolved up front ---------------
   //
@@ -46,7 +48,10 @@ async function before(c) {
   // in the hash - so every name they carry is asked HERE, of the
   // framework's own method. Which of them wins, and how a value is
   // decoded, stays the framework's; only the names are gathered, loosely
-  // (a name too many costs one call and answers "").
+  // (a name too many costs one call and answers ""). The framework reads
+  // the whole query again for every name, inside the turn and before the
+  // timeout applies: so only the first MAX_START_PARAMS names are asked - a
+  // query of thousands would hold every user's roundtrip for minutes.
   const startParams = new Map();
   {
     const { s_config, t_comp_params } = got.get();
@@ -59,6 +64,7 @@ async function before(c) {
     for (const name of names) {
       const key = name.trim().toLowerCase();
       if (!key || startParams.has(key)) continue;
+      if (startParams.size >= MAX_START_PARAMS) break;
       startParams.set(key, String((await c.z2ui5_if_client$get_start_param({ name: S(key), result: 1 })).get()));
     }
   }
@@ -76,4 +82,4 @@ async function before(c) {
   return { onInit, onNavigated, prevStack, onNavBack, navTag, got, eventName, startParams, eventArgs, prevApp };
 }
 
-module.exports = { before };
+module.exports = { before, MAX_START_PARAMS };

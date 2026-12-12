@@ -262,3 +262,20 @@ test("the navigation and timer methods of abap2UI5 1.151.0: a tag that comes bac
   assert.equal(back.json.MODEL.STATE, "back tag=detail", "check_on_nav_back( ) on the roundtrip the screen comes back, with the tag of the call");
   assert.equal(back.json.MODEL.PENDING, "false/true", "check_nav_pending( ) turned true with the call, inside the same main( )");
 });
+
+test("get_start_param( ) asks the framework for the first 64 names - a query of thousands does not hold the process", async () => {
+  defineApp("ZCL_JS_MANY_PARAMS", class {
+    state = "";
+    main(client) {
+      if (client.check_on_init()) this.state = `${client.get_start_param("p0")}/${client.get_start_param("p62")}/${client.get_start_param("p63")}`;
+      client.view_display(`<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"><Text text="${client._bind("state")}"/></mvc:View>`);
+    }
+  });
+  const search = Array.from({ length: 3000 }, (_, i) => `&p${i}=v${i}`).join("");
+  const began = Date.now();
+  const r = await P({ app: "ZCL_JS_MANY_PARAMS", search });
+  assert.equal(r.status, 200, r.text.slice(0, 300));
+  assert.equal(r.json.MODEL.STATE, "v0/v62/", "the first 64 names - app_start and p0 to p62 - are answered; the rest are initial");
+  // 3000 names took the turn for over a minute when every one was asked
+  assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`);
+});

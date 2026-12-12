@@ -133,8 +133,9 @@ async function run(hook, INPUT, name) {
   const after = structuredClone(before);
   const ctx = context(INPUT.is_context);
   try {
-    // the project's code - it may await its own configuration - without the
-    // turn in the framework (lib/turn.js); it touches nothing but `after`
+    // the project's code - it may await its own configuration - through
+    // outside( ) (lib/turn.js): without the turn, where the runtime has it;
+    // it touches nothing but `after`
     await outside(() => hook(after, ctx));
   } catch (e) {
     LOG.error(`user exit ${name} failed - the framework defaults stand:`, e);

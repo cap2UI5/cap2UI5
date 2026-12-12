@@ -13,14 +13,14 @@ export interface NameValue {
 
 /** The front-end actions of z2ui5_if_client=>cs_event, by the names ABAP gives them. */
 export type CsEventName =
-  | "popup_close" | "popover_close" | "cross_app_nav_to_ext" | "cross_app_nav_to_prev_app"
+  | "popup_close" | "popover_close" | "cross_app_nav_to_ext" | "cross_app_nav_to_prev_app" | "cross_app_nav_get_links"
   | "set_size_limit" | "set_odata_model" | "clipboard_copy" | "set_title" | "set_title_launchpad"
-  | "set_favicon" | "set_focus" | "scroll_to" | "scroll_into_view" | "start_timer" | "system_logout"
+  | "set_favicon" | "set_focus" | "scroll_to" | "scroll_into_view" | "start_timer" | "stop_timer" | "system_logout"
   | "keyboard_shortcut" | "open_new_tab" | "location_reload" | "download_b64_file" | "urlhelper"
   | "store_data" | "play_audio" | "smart_variant_init" | "filter_bar_variant_init"
   | "control_by_id" | "control_global" | "binding_call" | "bind_element"
   | "hash_set" | "hash_replace" | "hash_back" | "hash_attach_changed" | "hash_routing"
-  | "app_state_set_active";
+  | "app_state_set_active" | "set_app_full_width";
 
 /**
  * z2ui5_if_client's constant structures, read from the runtime:
@@ -49,6 +49,8 @@ export interface ClientConstants {
     readonly slide: string; readonly base_slide: string; readonly fade: string;
     readonly flip: string; readonly show: string;
   };
+  /** Why the browser asks a windowed table for rows (ty_s_window_request-reason) - more, sort or filter. */
+  readonly cs_window_reason?: { readonly more: string; readonly sort: string; readonly filter: string };
 }
 
 /** z2ui5_if_client's constants, on the interface as an ABAP app reads them. */
@@ -213,6 +215,7 @@ export interface Client<App = Record<string, unknown>> extends ClientConstants {
     emphasizedaction?: string;
     initialfocus?: string;
     details?: string;
+    icon?: string;
   }): void;
   message_box_display(text: unknown): void;
   message_toast_display(text: string): void;

@@ -3,6 +3,7 @@
 // as client.get( ).r_event_data, client->get( ) as client.get( ), and the link
 // to the app state. The fixture is srv/apps/handover.js.
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { action, post, serve } from "./server.mjs";
 
@@ -92,4 +93,51 @@ test("get_app( id ) unawaited is refused where it is written, naming the await",
   const r = await P({ app: FORM, id: form.json.S_FRONT.ID, event: "BACK_UNAWAITED" });
   assert.equal(r.status, 500);
   assert.match(s.out(), /client\.get_app\( \w+ \) is asynchronous - what it answers is a Promise: await client\.get_app\( \w+ \)/);
+});
+
+test("a synchronous main( ) that starts get_app( id ) is refused once it has finished, naming the await", async () => {
+  const { defineApp } = createRequire(import.meta.url)("@cap2ui5/cds-plugin");
+  defineApp("ZCL_JS_SYNC_GET_APP", class {
+    main(client) {
+      if (client.check_on_event("GO")) {
+        client.get_app(client.get_event_arg(1));          // cannot be awaited here, and nothing waited for it
+        return client.message_toast_display("done");
+      }
+      client.view_display(`<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"><Button press="${client._event("GO")}"/></mvc:View>`);
+    }
+  });
+  const start = await P({ app: "ZCL_JS_SYNC_GET_APP" });
+  const r = await P({ app: "ZCL_JS_SYNC_GET_APP", id: start.json.S_FRONT.ID, event: "GO", args: [start.json.S_FRONT.ID] });
+  assert.equal(r.status, 500);
+  assert.match(s.out(), /client\.get_app\( \w+ \) is asynchronous and this main\( \) is not - declare async main\( \) and await client\.get_app\( \w+ \)/);
+});
+
+test("an async main( ) that throws while a framework call it started waits on the database stops nothing", async () => {
+  const { defineApp } = createRequire(import.meta.url)("@cap2ui5/cds-plugin");
+  const cds = createRequire(import.meta.url)("@sap/cds");
+  const unhandled = [];
+  const seen = (e) => unhandled.push(e);
+  process.prependListener("unhandledRejection", seen);
+  defineApp("ZCL_JS_ASYNC_THROWS", class {
+    async main(client) {
+      if (client.check_on_event("GO")) {
+        client.get_app("0123456789ABCDEF0123456789ABCDEF");    // a query, not yet awaited
+        throw new Error("the synchronous part of an async main( ) failed");
+      }
+      client.view_display(`<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"><Button press="${client._event("GO")}"/></mvc:View>`);
+    }
+  });
+  const start = await P({ app: "ZCL_JS_ASYNC_THROWS" });
+  // PostgreSQL's and HANA's latency, which SQLite's synchronous driver does not have
+  const run = cds.run;
+  cds.run = function (...a) { return new Promise((r) => setTimeout(r, 20)).then(() => run.apply(this, a)); };
+  try {
+    const r = await P({ app: "ZCL_JS_ASYNC_THROWS", id: start.json.S_FRONT.ID, event: "GO" });
+    assert.equal(r.status, 500);
+    await new Promise((r) => setTimeout(r, 200));
+  } finally {
+    cds.run = run;
+    process.removeListener("unhandledRejection", seen);
+  }
+  assert.deepEqual(unhandled.map((e) => e?.message ?? String(e)), [], "cds serve shuts down on an unhandled rejection");
 });

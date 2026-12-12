@@ -16,6 +16,7 @@ const crypto = require("node:crypto");
 const path = require("node:path");
 const { isPlainObject, describe, boundPath, toPlain, unwrap, wrap, isBoxed, boxOf, isFrameworkField, S } = require("./types");
 const { constants, constant, paramsOf, stringList, EVENT_CONTROL, RETIRED } = require("./interface");
+const { classInfo } = require("../abi");
 
 /** What await client.get_app( id ) answers - see there. */
 class DraftApp {}
@@ -412,6 +413,7 @@ function frameworkCall(rt, who, fn) {
   }
   if (rt.within) return rt.within(fn);
   const call = new Promise((resolve) => resolve(fn()));
+  call.who = who;
   rt.inflight.add(call);
   const done = () => rt.inflight.delete(call);
   call.then(done, done);
@@ -438,7 +440,7 @@ function pending(promise, who) {
  *  written by field name - a defineApp app through its own shapes, an ABAP
  *  one through its attributes as the transpiler stores them. */
 function storedApp(instance, who) {
-  const name = instance?.constructor?.INTERNAL_NAME ?? "the app";
+  const name = classInfo(instance?.constructor).name ?? "the app";
   const own = instance?.__shapes;
   return new Proxy(new DraftApp(), {
     get(target, prop) {
@@ -467,7 +469,7 @@ const notAField = (who, k, name, own) => `${who}: ${k} is not a field of ${name}
  *  after its constructor_( ), so they win over its initializers, and into
  *  an ABAP app's attributes as the transpiler stores them. */
 function presetFields(instance, fields, who) {
-  const name = instance?.constructor?.INTERNAL_NAME ?? "the app";
+  const name = classInfo(instance?.constructor).name ?? "the app";
   const own = instance?.__shapes;
   for (const [k, v] of Object.entries(fields)) {
     if (own) {

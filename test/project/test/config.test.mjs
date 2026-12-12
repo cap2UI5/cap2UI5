@@ -70,6 +70,13 @@ test("agent: off unless switched on; anything else is @cap2ui5/agent's to read",
   assert.deepEqual(config(env({ own: { agent: { path: "/agents" } } })).agent, { path: "/agents" });
 });
 
+test("a setting the plugin does not know fails the start - a misspelling would do nothing", () => {
+  assert.throws(() => config(env({ own: { timout: 0 } })), /"timout", which the plugin does not know/);
+  assert.throws(() => config(env({ own: { limit: "50mb" } })), /"limit"/, "the limit is body_parser.limit");
+  assert.throws(() => config(env({ own: { body_parser: { limt: "1mb" } } })), /"body_parser\.limt"/);
+  assert.doesNotThrow(() => config(env({ own: { kind: "cap2ui5", "[production]": {} } })), "what CAP keeps in an entry");
+});
+
 test("false switches the plugin off", () => {
   assert.equal(config({ requires: { cap2ui5: false } }), null);
 });

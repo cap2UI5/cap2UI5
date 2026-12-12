@@ -34,6 +34,24 @@ const DEFAULT_LIMIT = "10mb";
  *  user and most proxies in front wait for an answer. */
 const DEFAULT_TIMEOUT = 60000;
 
+/** The settings this plugin reads, and those CAP itself keeps in any
+ *  cds.requires entry. Anything else is a misspelling - "timout", "limit"
+ *  where body_parser.limit is meant - and fails the start: it would do nothing. */
+const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "agent"];
+const CAPS_OWN = ["model", "kind", "impl", "credentials", "vcap", "binding", "service"];
+
+function unknownKeys(conf) {
+  const unknown = Object.keys(conf).filter((k) => !KNOWN.includes(k) && !CAPS_OWN.includes(k) && !k.startsWith("["));
+  if (conf.body_parser && typeof conf.body_parser === "object") {
+    unknown.push(...Object.keys(conf.body_parser).filter((k) => k !== "limit").map((k) => `body_parser.${k}`));
+  }
+  if (unknown.length) {
+    throw new Error(`[cap2ui5] cds.requires.cap2ui5 has ${unknown.map((k) => JSON.stringify(k)).join(", ")}, ` +
+      `which the plugin does not know - it would do nothing. The settings are ${KNOWN.join(", ")} ` +
+      "(body_parser holds limit).");
+  }
+}
+
 /** timeout, normalized: the milliseconds an async main( ) may take, or 0 - no
  *  limit. Anything else fails the start: a limit that silently is none is
  *  worse than no setting. */
@@ -57,6 +75,7 @@ function config(env = cds.env) {
   const own = env.requires?.cap2ui5;
   if (own === false) return null;
   const conf = { ...own };
+  unknownKeys(conf);
   // A route or a list of them. The shipped defaults are in cds.env already,
   // as CAP merges them; a stand-in for it in a test may leave them out, and
   // gets them here. An EMPTY list is a setting that cannot mean anything, and

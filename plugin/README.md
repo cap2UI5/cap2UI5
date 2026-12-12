@@ -169,7 +169,9 @@ What is JavaScript's own, and why:
   `_bind( )` does not find - names the line of `main( )` that made it.
 - **`client.get_start_param( name )`** answers the framework's own lookup -
   the URL query, the launchpad's startupParameters, the intent's query - for
-  every name those three carry, asked before `main( )` runs.
+  every name those three carry, asked before `main( )` runs - the first 64
+  of them: the framework reads the query again per name, before
+  `timeout` applies, so a URL of thousands would hold every roundtrip.
 - **Two answers are asynchronous: `await client.get_app( id )` and
   `await client.app_state_get_href( )`.** The first reads the app behind a
   draft id from the draft store - its fields read as plain values and can be

@@ -17,7 +17,7 @@ const { definedApps, configure, MAIN_TIMEOUT } = require("./lib/define-app");
 const { startupHints } = require("./lib/hints");
 const { config } = require("./lib/config");
 const { Answer } = require("./lib/answer");
-const { givesTurn } = require("./lib/turn");
+const { givesTurn, inFramework } = require("./lib/turn");
 
 // One logger, as every CAP module and plugin has: plain `[cap2ui5] - ...` lines
 // in development, and in production the JSON records CAP writes for itself,
@@ -235,7 +235,7 @@ cds.on("bootstrap", (app) => {
     try {
       await cds.tx(async () => {
         const host = await ready;
-        await host.exclusive(() => {
+        await inFramework(() => {
           if (!req.body || !Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0);
           return host.withSession(req, answer, () => host.shim.run({ req, res: answer, class: "ZCL_SICF" }), { owner });
         });

@@ -5,7 +5,7 @@
 // ambiguity - ABAP has I, P and F and they render differently - so an integer
 // becomes I, a fractional number F, and a decimal amount has to say so with
 // t.packed( ).
-const { genericDataRef } = require("../abi");
+const { genericDataRef, classInfo } = require("../abi");
 
 const STANDARD_TABLE = {
   withHeader: false, keyType: "DEFAULT",
@@ -28,14 +28,14 @@ const t = {
   date: () => new abap.types.Date({ qualifiedName: "D" }),
   time: () => new abap.types.Time({ qualifiedName: "T" }),
   /** A structure: `t.struct({ street: "", zip: 0 })`. A plain object field is one implicitly. */
-  struct: (fields) => declared(withInitial(structFor(fields), fields)),
+  struct: (fields) => withInitial(structFor(fields), fields),
   /** A table of structures: `t.table({ ID: 0, title: "" })` - the argument is one ROW. */
-  table: (row) => declared(tableFor(row)),
+  table: (row) => tableFor(row),
   /** A data reference, `TYPE REF TO data`, to a value of the shape given:
    *  `t.ref(t.table({ id: 0, text: "" }))`. The constructor creates the data
    *  it points to (`CREATE DATA`); the app reads and writes that data, and
    *  binds it dereferenced, `client._bind("mr_tab->*")`. */
-  ref: (target) => declared(refFor(target)),
+  ref: (target) => refFor(target),
 };
 
 const isBoxed = (v) =>
@@ -129,7 +129,6 @@ function tableFor(row, path = []) {
     make: () => abap.types.TableFactory.construct(structBox(fields), STANDARD_TABLE, "") };
   return Object.defineProperty(shape.make(), "__shape", { value: shape });
 }
-const declared = (box) => box;
 
 /** `TYPE REF TO data`, as the transpiler declares it - the type it is created
  *  with is the pointer's, never this placeholder - and the shape of what it
@@ -289,7 +288,7 @@ function wrap(box, value, shape, at = "the field") {
   } catch (e) {
     if (e?.[REFUSED]) throw e;
     // a transpiled ABAP exception has a class name and no message
-    const abapEx = e?.constructor?.INTERNAL_NAME;
+    const abapEx = classInfo(e?.constructor).name;
     throw refuse(at, value, `it is an ABAP ${box.constructor.name} field${abapEx ? ` (${String(abapEx).toLowerCase()})` : ""}`, e);
   }
 }

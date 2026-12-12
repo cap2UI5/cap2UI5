@@ -82,6 +82,32 @@ starts with 0, a minor release may break the API.
 
 ### Fixed
 
+- **One request could hold every user's roundtrip for minutes.** Before
+  `main( )` runs, every name in the page's query is asked of the framework's
+  `get_start_param( )`, which reads the whole query again per name - inside
+  the turn, where `timeout` does not apply. A query of 2000 names took 27
+  seconds; it is the first 64 names now, and `get_start_param( )` answers ""
+  for the rest.
+- **An `async main( )` that threw could stop the server.** Where a framework
+  call it had started (`client.get_app( id )`) still waited on the database
+  - PostgreSQL, HANA - its rejection was unhandled for that long, and
+  `cds serve` shuts down on one. It is handled from the start now, and the
+  roundtrip still answers 500.
+- A synchronous `main( )` that started `get_app( id )`,
+  `app_state_get_href( )` or a `client.raw` call left it running beside the
+  draft write, into the next roundtrip. It is waited for now; `get_app( id )`
+  and `app_state_get_href( )`, whose answer such a `main( )` cannot await,
+  refuse the roundtrip with the `await` named - as the README always said.
+- A setting under `cds.requires.cap2ui5` the plugin does not know -
+  `"timout"`, `"limit"` where `body_parser.limit` is meant - fails the start,
+  as a misspelling would otherwise do nothing.
+- `purgeDrafts( )` from a scheduled job asks the user exit for the expiry in
+  the framework's turn: outside a roundtrip, the exit's context was whichever
+  request was in the framework, or the last one.
+- `index.d.ts` knows what runtime 1.152.0 has: `message_box_display( )`'s
+  `icon`, the events `cross_app_nav_get_links`, `set_app_full_width` and
+  `stop_timer`, and `cs_window_reason`.
+
 - **A `t.ref( )` field failed with "Casting failed, types not compatible"**
   on a runtime built with `@abaplint/runtime` 2.15 (abap2UI5's `main` after
   1.152.0). That version tells `TYPE REF TO data` apart by a `generic` flag

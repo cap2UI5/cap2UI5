@@ -43,6 +43,17 @@ function registerClass(cls, options) {
   return cls;
 }
 
+/** What registerClass( ) - or the transpiler - made of a class: its ABAP
+ *  name (null for none), interfaces and ATTRIBUTES. Read here, so that no
+ *  other module reads the format. */
+function classInfo(cls) {
+  return {
+    name: cls?.INTERNAL_NAME ?? null,
+    interfaces: cls?.IMPLEMENTED_INTERFACES ?? [],
+    attributes: cls?.ATTRIBUTES ?? {},
+  };
+}
+
 /** an ATTRIBUTES entry: `type` makes the attribute's initial box */
 function attribute(type, { visibility = "public", constant = false, static: isStatic = false } = {}) {
   if (api) return api.attribute(type, { visibility, constant, static: isStatic });
@@ -88,4 +99,4 @@ const genericDataRef = () => new abap.types.DataReference(new abap.types.Charact
 /** whether the runtime's own interop is bound */
 const published = () => api !== null;
 
-module.exports = { bindAbi, registerClass, attribute, methodName, parameters, parameterBox, objectRef, genericDataRef, published };
+module.exports = { bindAbi, registerClass, classInfo, attribute, methodName, parameters, parameterBox, objectRef, genericDataRef, published };
