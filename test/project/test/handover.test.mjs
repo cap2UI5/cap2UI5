@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { action, post, serve } from "./server.mjs";
+import { action, appStateHash, post, serve } from "./server.mjs";
 
 const APP = "ZCL_JS_HANDOVER";
 const FORM = "ZCL_JS_HANDOVER_FORM";
@@ -40,7 +40,7 @@ test("client.get( ) is client->get( ) as plain values, and app_state_get_href( )
   const info = await P({ app: APP, id: start.json.S_FRONT.ID, event: "INFO" });
   assert.equal(info.status, 200, info.text.slice(0, 300));
   assert.equal(info.json.MODEL.WHERE, "/rest/root/z2ui5|draft|INFO");
-  assert.match(info.json.MODEL.LINK, /^http:\/\/127\.0\.0\.1\/rest\/root\/z2ui5[^#]*#\/z2ui5-xapp-state=\w+$/);
+  assert.match(info.json.MODEL.LINK, new RegExp(`^http:\\/\\/127\\.0\\.0\\.1\\/rest\\/root\\/z2ui5[^#]*${appStateHash(APP)}$`));
 });
 
 test("a field the called app does not have is refused, naming the ones it has", async () => {
@@ -57,7 +57,7 @@ test("a framework call main( ) started before it waited is answered in its own r
   const start = await P({ app: APP });
   const r = await P({ app: APP, id: start.json.S_FRONT.ID, event: "LINK_EARLY" });
   assert.equal(r.status, 200, r.text.slice(0, 300));
-  assert.match(r.json.MODEL.LINK, new RegExp(`#/z2ui5-xapp-state=${r.json.S_FRONT.ID}$`));
+  assert.match(r.json.MODEL.LINK, new RegExp(`${appStateHash(APP, r.json.S_FRONT.ID)}$`));
 });
 
 test("app_state_get_href( ) is asynchronous - unawaited, it says so instead of writing [object Promise]", async () => {

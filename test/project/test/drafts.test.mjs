@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import cds from "@sap/cds";
-import { SQLITE, post, serve } from "./server.mjs";
+import { SQLITE, appStateHash, post, serve } from "./server.mjs";
 
 const require = createRequire(import.meta.url);
 const { ZCL_CDS_DRAFT_STORE } = require("@cap2ui5/cds-plugin/lib/draft-store.js");
@@ -173,7 +173,7 @@ test("a draft an app handed out a link to is kept: app_state_get_href( ) protect
   const start = await P({});
   const info = await P({ id: start.json.S_FRONT.ID, event: "INFO" });      // hands out the link
   assert.equal(info.status, 200, info.text.slice(0, 300));
-  assert.match(info.json.MODEL.LINK, new RegExp(`z2ui5-xapp-state=${info.json.S_FRONT.ID}`));
+  assert.match(info.json.MODEL.LINK, new RegExp(appStateHash("ZCL_JS_HANDOVER", info.json.S_FRONT.ID)));
   const later = [];
   let r = info;
   for (let i = 0; i < 4; i++) {

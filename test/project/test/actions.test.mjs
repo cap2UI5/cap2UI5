@@ -5,7 +5,8 @@
 // reads it. The fixture is srv/apps/actions.js.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { actions, post, serve, views } from "./server.mjs";
+import { createRequire } from "node:module";
+import { actions, appStateNav, post, serve, views } from "./server.mjs";
 
 const APP = "ZCL_JS_ACTIONS";
 const s = serve();
@@ -77,5 +78,18 @@ test("the URL: hash_set pushes, hash_replace replaces, app_state_set_active keep
   const nav = async (event) => (await answer(event)).json.S_FRONT.NAV;
   assert.deepEqual(await nav("HASH"), { setPushState: "/detail/1" });
   assert.deepEqual(await nav("HASH_REPLACE"), { setHashReplace: "/detail/2" });
-  assert.deepEqual(await nav("STATE"), { setAppStateActive: true });
+  assert.deepEqual(await nav("STATE"), appStateNav());
+});
+
+test("the app state's former format is needed only while the pin is 1.152.0", () => {
+  // abap2UI5 made the app state KEEP routing after 1.152.0 (abap2UI5#3217);
+  // appStateNav( ) and appStateHash( ) in server.mjs take the former format
+  // where the runtime still has it. Once the plugin pins a later release no
+  // runtime it serves has it: this fails with the pin bump and names what to
+  // delete - an exception nobody has to remember.
+  const pin = createRequire(import.meta.url)("@cap2ui5/cds-plugin/package.json").dependencies["@abap2ui5/node-runtime"];
+  const after = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+  if (!after(pin, "1.152.0")) return;
+  assert.fail(`the plugin pins @abap2ui5/node-runtime ${pin}: delete the former app-state format - appStateKeep( ) ` +
+    `and its two branches in server.mjs, and this test`);
 });

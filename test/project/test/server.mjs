@@ -162,6 +162,31 @@ export const actions = (r) => r?.json?.S_FRONT?.ACTIONS ?? [];
 /** The first action of a response, for logs and assertions. */
 export const action = (r) => actions(r)[0] ?? null;
 
+// The app state, which abap2UI5 made KEEP routing after 1.152.0
+// (abap2UI5#3217): app_state_set_active( ) answers S_FRONT.NAV
+// { setNavRouting: "KEEP" } instead of { setAppStateActive: true }, and
+// app_state_get_href( ) the route #/app/<CLASS>/<DRAFT> instead of
+// #/z2ui5-xapp-state=<DRAFT>. The suite runs on the runtime the plugin pins
+// and on one built from upstream's main (ci.yml), so the runtime decides:
+// only a client up to 1.152.0 still writes the former link. Once the pin is
+// a release after 1.152.0, actions.test.mjs fails and names this to delete.
+let keep;
+/** Whether the runtime's app state is KEEP routing (after abap2UI5 1.152.0). */
+export function appStateKeep() {
+  if (keep === undefined) {
+    const { dir } = createRequire(import.meta.url)("@cap2ui5/cds-plugin/lib/runtime").locate();
+    const client = path.join(dir, "output", "project", "z2ui5_cl_ui5_client.clas.mjs");
+    keep = !fs.readFileSync(client, "utf8").includes("z2ui5-xapp-state");
+  }
+  return keep;
+}
+/** The URL intent app_state_set_active( ) answers in S_FRONT.NAV. */
+export const appStateNav = () => (appStateKeep() ? { setNavRouting: "KEEP" } : { setAppStateActive: true });
+/** The hash of the link app_state_get_href( ) hands out for `app`'s draft `id`,
+ *  as a regular expression source; `id` defaults to any draft id. */
+export const appStateHash = (app, id = "\\w+") =>
+  (appStateKeep() ? `#\\/app\\/${app}\\/${id}` : `#\\/z2ui5-xapp-state=${id}`);
+
 /** One JSON-RPC message to the agent endpoint (cds.requires.cap2ui5.agent).
  *  `body` is the message or a batch; `user` a mocked user, none for anonymous.
  *  Answers the HTTP status, the parsed body and - for a tools/call - the
