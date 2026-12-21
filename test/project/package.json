@@ -27,7 +27,8 @@
     "test:browser": "cds-deploy && node --test test/*.e2e.mjs",
     "cold-test": "cds-deploy && node cold-test.mjs",
     "bench": "cds-deploy && node bench.mjs",
-    "test:postgres": "cds-deploy && node --test $(ls test/*.test.mjs | grep -vE '/(app-packages|example|log|mtx)\\.test\\.mjs$')"
+    "test:postgres": "cds-deploy && node --test test/drafts.test.mjs && node --test --test-concurrency=4 $(ls test/*.test.mjs | grep -vE '/(app-packages|drafts|example|log|mtx)\\.test\\.mjs$')",
+    "bench:load": "cds-deploy && node load.mjs"
   },
   "devDependencies": {
     "@cap-js/cds-test": "^1.0.2",

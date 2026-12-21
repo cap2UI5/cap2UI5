@@ -413,3 +413,15 @@ test("lib/abi.js writes and reads the class format as the runtime's own interop 
     abi.bindAbi(null);
   }
 });
+
+test("adapter v1 checks whole host and framework interfaces before serving", () => {
+  const { contractV1, frameworkV1 } = require("@cap2ui5/cds-plugin/lib/host-contract");
+  const fn = () => {};
+  const legacy = { initialize: fn, exclusive: fn, withSession: fn };
+  assert.deepEqual(contractV1(legacy), {version: 1, interop: false, overlap: false});
+  assert.throws(() => contractV1(legacy, true), /outside/);
+  assert.throws(() => contractV1({...legacy, registerClass: fn, parameters: fn}), /attribute.*methodName.*objectRef/);
+  assert.throws(() => contractV1({...legacy, exclusive: null}), /exclusive/);
+  assert.throws(() => frameworkV1({}), /shim.run/);
+  assert.equal(contractV1({...legacy, outside: fn}, true).overlap, true);
+});

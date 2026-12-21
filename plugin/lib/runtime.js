@@ -9,6 +9,7 @@ const { definedApps } = require("./define-app");
 const { bindTurn } = require("./turn");
 const { bindAbi, registerClass, objectRef, classInfo } = require("./abi");
 
+const { contractV1, frameworkV1 } = require("./host-contract");
 const LOG = cds.log("cap2ui5");
 
 /** Where the runtime package is: resolved like any dependency of the plugin,
@@ -46,9 +47,10 @@ function locate() {
  * The store must be installed before the first roundtrip, or the first draft
  * lands in the runtime's private SQLite.
  */
-async function boot() {
+async function boot({ requireOverlap = false } = {}) {
   const host = await import("@abap2ui5/node-runtime");
   const { framework } = await import("@abap2ui5/node-runtime/srv/framework.mjs");
+  const capabilities = contractV1(host, requireOverlap);
   await host.initialize({ draftSweepMs: 0 });
 
   // Drafts go into the CAP database, not the ABAP runtime's private SQLite:
@@ -58,7 +60,7 @@ async function boot() {
   bindAbi(host);                                 // the runtime's registerClass( ) where it has one - lib/abi.js
   const { ZCL_CDS_DRAFT_STORE } = require("./draft-store");
   registerClass(ZCL_CDS_DRAFT_STORE, { name: "ZCL_CDS_DRAFT_STORE", interfaces: ["Z2UI5_IF_UI5_DRAFT_STORE"], replace: true });
-  const fw = framework();
+  const fw = frameworkV1(framework());
   await fw.z2ui5_cl_ui5_srv_draft.set_instance({
     store: objectRef(await new ZCL_CDS_DRAFT_STORE().constructor_(), "Z2UI5_IF_UI5_DRAFT_STORE"),
   });
@@ -69,7 +71,7 @@ async function boot() {
 
   // outside( ): a roundtrip that waits for its queries gives the turn away
   if (bindTurn(host)) LOG.info("roundtrips give the framework to the next one while they wait for the database");
-  return { exclusive: host.exclusive, withSession: host.withSession, shim: fw.cl_express_icf_shim };
+  return { capabilities, exclusive: host.exclusive, withSession: host.withSession, shim: fw.cl_express_icf_shim };
 }
 
 /**

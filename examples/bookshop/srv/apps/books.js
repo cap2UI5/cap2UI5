@@ -1,49 +1,45 @@
-// A cap2UI5 app that reads the project's own CDS entity - the reason to host
-// abap2UI5 in CAP at all. main( ) is async because the APP does I/O; the
-// client's calls need no await either way.
 const cds = require("@sap/cds");
-const { SELECT, INSERT } = cds.ql;
-const { defineApp, t } = require("@cap2ui5/cds-plugin");
+const { SELECT } = cds.ql;
+const { defineScreen, t } = require("@cap2ui5/cds-plugin");
+const view = require("../books-view");
 
-defineApp("ZCL_JS_BOOKS", class {
-  search = "";
-  hits   = 0;
-  books  = t.table({ ID: 0, title: "", author: "", price: t.packed(9, 2) });
+const PAGE = 3; // small enough to page through the five seed books
 
-  async main(client) {
-    if (client.check_on_navigated()) {
-      client.view_display(
-        `<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" displayBlock="true" height="100%">` +
-        `<Shell><Page title="cap2UI5 - Books">` +
-        `<SearchField value="${client._bind("search")}" search="${client._event("SEARCH")}"/>` +
-        `<Table items="${client._bind("books")}">` +
-        `<columns><Column><Text text="Title"/></Column><Column><Text text="Author"/></Column>` +
-        `<Column><Text text="Price"/></Column></columns>` +
-        `<items><ColumnListItem><cells><Text text="{TITLE}"/><Text text="{AUTHOR}"/>` +
-        `<ObjectNumber number="{PRICE}"/></cells></ColumnListItem></items></Table>` +
-        `<Text text="${client._bind("hits")} hits"/>` +
-        `<Button text="Add" press="${client._event("ADD")}"/>` +
-        `</Page></Shell></mvc:View>`);
-      return;
-    }
+async function load({ state: s, locals: { catalog } }, direction) {
+  // The committed search and offset stay server-side. An edit in the
+  // search box takes effect only on Search. Keep only one page in the draft.
+  if (!direction) s.query = s.search.trim();
+  const where = { title: { like: "%" + s.query + "%" } };
+  const { Books } = catalog.entities;
+  const count = await catalog.run(SELECT.one.from(Books).columns("count(*) as total").where(where));
+  s.hits = Number(count.total);
+  const last = Math.max(0, Math.ceil(s.hits / PAGE) - 1) * PAGE;
+  s.offset = direction ? Math.max(0, Math.min(last, s.offset + direction * PAGE)) : 0;
+  s.books = await catalog.run(SELECT.from(Books).columns("title", "author", "price")
+    .where(where).orderBy("title", "ID").limit(PAGE, s.offset));
+  s.previous = s.offset > 0;
+  s.more = s.offset + PAGE < s.hits;
+}
 
-    // The app WRITES the project's own entity, through cds.ql like any CAP
-    // handler - so the plain OData service next door sees the row at once.
-    if (client.check_on_event("ADD")) {
-      const { Books } = cds.entities("my.bookshop");
-      const max = await SELECT.one.from(Books).columns("max(ID) as m");
-      await INSERT.into(Books).entries({
-        ID: (max?.m ?? 0) + 1, title: this.search, author: "the app", stock: 1, price: 1.0,
-      });
-      client.message_toast_display(`added ${this.search}`);
-      return;
-    }
-
-    if (client.check_on_event("SEARCH")) {
-      const { Books } = cds.entities("my.bookshop");
-      this.books = await SELECT.from(Books).where`title like ${"%" + this.search + "%"}`;
-      this.hits = this.books.length;
-      client.message_toast_display(`${this.hits} found`);   // the changed table is pushed on its own
-    }
-  }
+defineScreen("ZCL_JS_BOOKS", {
+  state: () => ({
+    search: "", query: "", offset: 0, hits: 0, more: false, previous: false,
+    books: t.table({ title: "", author: "", price: t.packed(9, 2) }),
+  }),
+  locals: () => ({ catalog: cds.services.CatalogService }),
+  view,
+  events: {
+    SEARCH: ctx => load(ctx, 0),
+    NEXT: ctx => load(ctx, 1),
+    PREVIOUS: ctx => load(ctx, -1),
+    async ADD(ctx) {
+      const { state, locals, client } = ctx;
+      const title = state.search.trim();
+      if (!title || title.length > 111) return client.message_toast_display("Enter a title of 1 to 111 characters");
+      const book = await locals.catalog.send("addBook", { title });
+      await load(ctx, 0);
+      client.message_toast_display("added " + book.title);
+    },
+  },
+  agent: { description: "Search the catalog and page through books", events: { ADD: "confirm" } },
 });

@@ -9,11 +9,13 @@
 // (lib/draft-store.js). The translator and the agent endpoint, which used to
 // be part of this package, are @cap2ui5/abap2js and @cap2ui5/agent.
 const { defineApp, t, shapeOf, z2ui5_if_client } = require("./lib/define-app");
+const { defineScreen } = require("./lib/screen");
 const { defineExit } = require("./lib/define-exit");
 const { z2ui5_cl_ui5_view_builder } = require("./lib/view-builder");
 const { purge: purgeDrafts } = require("./lib/draft-store");
 
 module.exports = {
+  defineScreen,
   defineApp, defineExit, t, shapeOf, z2ui5_cl_ui5_view_builder, z2ui5_if_client,
   ViewBuilder: z2ui5_cl_ui5_view_builder, purgeDrafts,
 };

@@ -214,3 +214,24 @@ test("bindings with options: a bare path, one table cell, a JSON node, a structu
   await page.screenshot({ path: path.join(SHOTS, "binds.png") });
   assert.deepEqual(errors, [], "page errors");
 });
+
+test("reference bookshop loads a page and moves forward and back", async () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../examples/bookshop");
+  const shop = await boot("bookshop", { root });
+  const page = await context.newPage();
+  try {
+    await page.goto(shop.url + "?app_start=ZCL_JS_BOOKS", { waitUntil: "domcontentloaded" });
+    const input = page.locator("input.sapMSFI").first();
+    await input.waitFor({ timeout: 60000 });
+    await input.press("Enter");
+    await page.getByText("Catweazle", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByText("Wuthering Heights", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Previous", exact: true }).click();
+    await page.getByText("Catweazle", { exact: true }).waitFor();
+    await input.fill("Raven");
+    await input.press("Enter");
+    await page.getByText("The Raven", { exact: true }).waitFor();
+    await page.getByText("1 hits", { exact: true }).waitFor();
+  } finally { await page.close(); shop.kill(); }
+});

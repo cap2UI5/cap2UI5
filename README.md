@@ -20,6 +20,10 @@ read your entities with `cds.ql`.
 > so a slow `main( )` holds every other user's roundtrip - scale with
 > instances, see [In production](plugin/README.md#in-production).
 
+See [the load test and parallel runtime setup](docs/parallel.md) for a
+reproducible PostgreSQL comparison. The [bookshop](examples/bookshop)
+uses typed event handlers, a CAP service and on-demand paging.
+
 ## Using it
 
 ```bash
@@ -46,7 +50,7 @@ const { SELECT } = cds.ql;
 defineApp("BOOKS", class {
   search = "";
   hits   = 0;
-  books  = t.table({ ID: 0, title: "", author: "", price: t.packed(9, 2) });
+  books  = t.table({ ID: "", title: "", author: "", price: t.packed(9, 2) });
 
   async main(client) {                  // async only because THIS app does I/O
     if (client.check_on_navigated()) {
@@ -206,6 +210,8 @@ scripts/assemble-runtime.sh --package 1.152.0
 npm install
 npm test                                       # ABI gates, auth, config, books, concurrency, nesting, the exit, the start
 npm run cold-test                              # state AND the app stack through SIGKILL, ABAP control included
+npm run test:types                             # screen API, positive and negative type checks
+npm run bench:load -- 1 10                     # concurrency 10, 50 and 100, p50/p95/p99 in ms
 npm run bench -- 100                           # ms per roundtrip
 npm run bench -- --rows 2000                   # one table of 2000 rows: time and wire size per roundtrip
 npm run consumer-test                          # pack the four packages, install them into a throwaway CAP project, drive a roundtrip

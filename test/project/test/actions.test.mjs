@@ -5,7 +5,7 @@
 // reads it. The fixture is srv/apps/actions.js.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { actions, post, serve, views } from "./server.mjs";
+import { actions, post, serve, views, keepRoute } from "./server.mjs";
 
 const APP = "ZCL_JS_ACTIONS";
 const s = serve();
@@ -77,5 +77,5 @@ test("the URL: hash_set pushes, hash_replace replaces, app_state_set_active keep
   const nav = async (event) => (await answer(event)).json.S_FRONT.NAV;
   assert.deepEqual(await nav("HASH"), { setPushState: "/detail/1" });
   assert.deepEqual(await nav("HASH_REPLACE"), { setHashReplace: "/detail/2" });
-  assert.deepEqual(await nav("STATE"), { setAppStateActive: true });
+  assert.deepEqual(await nav("STATE"), keepRoute ? { setNavRouting: "KEEP" } : { setAppStateActive: true });
 });

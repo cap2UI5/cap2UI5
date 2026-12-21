@@ -54,3 +54,44 @@ test("client.raw of a roundtrip that is over is refused", async () => {
   assert.equal(r.status, 200, r.text.slice(0, 300));
   assert.match(action(r)?.[2] ?? "", /client\.raw\.z2ui5_if_client\$message_toast_display\( \): the roundtrip of this main\( \) is over/);
 });
+
+test("a full instance rejects before dispatch and accepts again after the slow request", async () => {
+  const { boot } = await import("./server.mjs");
+  const child = await boot("capacity", { env: { CDS_REQUIRES_CAP2UI5: JSON.stringify({ max_in_flight: 1 }) } });
+  try {
+    const app = "ZCL_JS_SLOW", user = "alice";
+    const first = await post(child.url, { app, user });
+    const slow = post(child.url, { app, user, id: first.json.S_FRONT.ID, event: "WAIT", model: { MS: 1200 } });
+    await logged(child, /main\( \) waits 1200 ms/);
+    const busy = await post(child.url, { app, user: "bob" });
+    assert.equal(busy.status, 503);
+    assert.equal(busy.headers.get("retry-after"), "1");
+    assert.equal((await slow).status, 200);
+    assert.equal((await post(child.url, { app, user: "bob" })).status, 200);
+  } finally { child.kill(); }
+});
+
+test("admission preserves FIFO and releases a database slot even after rollback", async () => {
+  const { capacity } = require("@cap2ui5/cds-plugin/lib/capacity");
+  const run = capacity(3);
+  const started = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const a = run(async () => { started.push(1); await gate; throw new Error("rollback"); });
+  const b = run(async () => { started.push(2); await gate; });
+  const c = run(() => started.push(3));
+  const d = run(() => started.push(4));
+  assert.deepEqual(started, [1, 2]);
+  release();
+  await Promise.all([assert.rejects(a, /rollback/), b, c, d]);
+  assert.deepEqual(started, [1, 2, 3, 4]);
+});
+
+test("require_overlap refuses a serial runtime at startup", async () => {
+  if (givesTurn()) return;
+  const { boot } = await import("./server.mjs");
+  await assert.rejects(async () => {
+    const child = await boot("strict overlap", { env: { CDS_REQUIRES_CAP2UI5_REQUIRE__OVERLAP: "true" } });
+    child.kill();
+  }, /runtime adapter v1 requires outside/);
+});

@@ -33,3 +33,41 @@ test("examples/bookshop starts and every app in it answers", async () => {
     s.kill();
   }
 });
+
+test("the bookshop loads pages on demand, writes via the catalog and sends only changed inputs", async () => {
+  const s = await boot("bookshop paging", { root });
+  try {
+    let id = "";
+    async function send(event = "", model = {}) {
+      const r = await post(s.url, { user: "alice", app: "ZCL_JS_BOOKS", event, model, id });
+      assert.equal(r.status, 200, r.text + s.out().slice(-1200));
+      id = r.json.S_FRONT.ID;
+      return r.json.MODEL;
+    }
+    assert.deepEqual((await send()).BOOKS, []);
+    const first = await send("SEARCH");
+    assert.equal(first.HITS, 5);
+    assert.equal(first.BOOKS.length, 3);
+    assert.equal(first.MORE, true);
+    assert.deepEqual(Object.keys(first.BOOKS[0]).sort(), ["AUTHOR", "PRICE", "TITLE"]);
+    assert.equal(first.OFFSET, undefined);
+    assert.equal(first.CATALOG, undefined);
+    const second = await send("NEXT");
+    assert.equal(second.BOOKS.length, 2);
+    assert.equal(second.MORE, false);
+    assert.equal(new Set([...first.BOOKS,...second.BOOKS].map(b => b.TITLE)).size, 5);
+    assert.deepEqual((await send("PREVIOUS")).BOOKS, first.BOOKS);
+    assert.equal(await send("NOOP"), undefined);
+    const added = await send("ADD", { SEARCH: "A new book" });
+    assert.equal(added.BOOKS[0].TITLE, "A new book");
+    const api = s.url.replace("/rest/root/z2ui5", "/odata/v4/catalog/");
+    const headers = { Authorization: "Basic " + Buffer.from("alice:").toString("base64"), "Content-Type": "application/json" };
+    const res = await fetch(api + "Books", { headers });
+    assert.equal(res.status, 200);
+    const books = (await res.json()).value;
+    assert.equal(books.length, 6);
+    assert.equal(books.filter(b => b.title === "A new book").length, 1);
+    const bad = await fetch(api + "addBook", { method: "POST", headers, body: JSON.stringify({ title: " " }) });
+    assert.equal(bad.status, 400);
+  } finally { s.kill(); }
+});

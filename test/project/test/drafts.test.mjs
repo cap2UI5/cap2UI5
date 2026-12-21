@@ -1,3 +1,4 @@
+import { URL } from "node:url";
 // The CDS draft store's counts, and when the framework cleans up.
 //
 // count_entries( ) and count_entries_total( ) are what the framework's start
@@ -9,22 +10,21 @@
 // (z2ui5_cl_ui5_handler->main_begin) - not on every roundtrip, as a comment
 // in the store claimed. This pins what the store's comment now says.
 //
-// The test project's database is shared by the test files running beside this
-// one, so the owners here are this run's own, and the total is compared with
-// a count of the same snapshot.
+// The PostgreSQL runner starts this file separately. At READ COMMITTED,
+// another file could insert a draft between the two count statements.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import cds from "@sap/cds";
-import { SQLITE, post, serve } from "./server.mjs";
+import { SQLITE, post, serve, stateHash } from "./server.mjs";
 
 const require = createRequire(import.meta.url);
 const { ZCL_CDS_DRAFT_STORE } = require("@cap2ui5/cds-plugin/lib/draft-store.js");
 const { purgeDrafts } = require("@cap2ui5/cds-plugin");
 const s = serve();
 
-/** A draft store call as `user`, inside one transaction - one snapshot. */
+/** A draft store call as `user`, inside one transaction. */
 const as = (user, fn) => cds.tx({ user: new cds.User({ id: user }) }, fn);
 
 test("count_entries counts the caller's drafts and count_entries_total all of them - in the database", async () => {
@@ -173,7 +173,7 @@ test("a draft an app handed out a link to is kept: app_state_get_href( ) protect
   const start = await P({});
   const info = await P({ id: start.json.S_FRONT.ID, event: "INFO" });      // hands out the link
   assert.equal(info.status, 200, info.text.slice(0, 300));
-  assert.match(info.json.MODEL.LINK, new RegExp(`z2ui5-xapp-state=${info.json.S_FRONT.ID}`));
+  assert.equal(new URL(info.json.MODEL.LINK).hash, stateHash("ZCL_JS_HANDOVER", info.json.S_FRONT.ID));
   const later = [];
   let r = info;
   for (let i = 0; i < 4; i++) {

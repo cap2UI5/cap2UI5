@@ -53,7 +53,7 @@ function maxValuesOf(value) {
 /** The settings this plugin reads, and those CAP itself keeps in any
  *  cds.requires entry. Anything else is a misspelling - "timout", "limit"
  *  where body_parser.limit is meant - and fails the start: it would do nothing. */
-const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "max_values", "agent"];
+const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "max_values", "agent", "require_overlap", "max_in_flight"];
 const CAPS_OWN = ["model", "kind", "impl", "credentials", "vcap", "binding", "service"];
 
 function unknownKeys(conf) {
@@ -92,6 +92,10 @@ function config(env = cds.env) {
   if (own === false) return null;
   const conf = { ...own };
   unknownKeys(conf);
+  if (conf.require_overlap !== undefined && typeof conf.require_overlap !== "boolean")
+    throw new Error("[cap2ui5] require_overlap must be true or false");
+  if (conf.max_in_flight !== undefined && (!Number.isSafeInteger(conf.max_in_flight) || conf.max_in_flight < 0))
+    throw new Error("[cap2ui5] max_in_flight must be a non-negative integer");
   // A route or a list of them. The shipped defaults are in cds.env already,
   // as CAP merges them; a stand-in for it in a test may leave them out, and
   // gets them here. An EMPTY list is a setting that cannot mean anything, and
@@ -102,6 +106,8 @@ function config(env = cds.env) {
       `out for the defaults (${DEFAULTS.routes.join(", ")}), or name one`);
   }
   return {
+    requireOverlap: conf.require_overlap ?? false,
+    maxInFlight: conf.max_in_flight ?? 0,
     apps: conf.apps ?? DEFAULTS.apps,
     routes,
     // a role or a list of them, any one of which lets the user in - as with

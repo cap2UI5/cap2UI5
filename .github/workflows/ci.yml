@@ -143,6 +143,7 @@ jobs:
             '@cap-js/sqlite ' + require('@cap-js/sqlite/package.json').version,
             '@abap2ui5/node-runtime ' + require(require.resolve('@abap2ui5/node-runtime/package.json', { paths: ['plugin'] })).version].join(', ')"
       - run: npm run lint
+      - run: npm run test:types
       # the agent endpoint's vendored snapshot code against abap2UI5/mcp-server
       # at the commit it records (agent/lib/vendor/source.json, ADR-009)
       - run: npm run agent-vendor:check

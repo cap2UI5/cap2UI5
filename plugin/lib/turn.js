@@ -16,7 +16,7 @@ const roundtrip = new AsyncLocalStorage();
 /** the runtime booted - lib/runtime.js boot( ) */
 function bindTurn(host) {
   if (typeof host?.exclusive === "function") exclusive = host.exclusive;
-  if (typeof host?.outside === "function") impl = host.outside;
+  impl = typeof host?.outside === "function" ? host.outside : keep;
   return typeof host?.outside === "function";
 }
 

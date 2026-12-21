@@ -21,11 +21,15 @@
     "conformance": "node scripts/conformance.mjs",
     "lint": "eslint .",
     "agent-vendor": "node scripts/vendor-agent.mjs",
-    "agent-vendor:check": "node scripts/vendor-agent.mjs --check"
+    "agent-vendor:check": "node scripts/vendor-agent.mjs --check",
+    "bench:load": "npm --workspace test/project run bench:load --",
+    "test:types": "tsc --noEmit --strict --module node16 --target es2022 test/project/test/screen.types.ts",
+    "runtime:parallel": "sh scripts/parallel-runtime.sh"
   },
   "devDependencies": {
     "eslint": "^10",
-    "@sap/cds": "^10"
+    "@sap/cds": "^10",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "@sap/approuter": {

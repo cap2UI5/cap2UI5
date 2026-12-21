@@ -24,6 +24,8 @@ const s = serve();                                 // the test project, for what
 
 test("the defaults: srv/apps, authenticated users, both routes, 10mb, gzip", () => {
   assert.deepEqual(config(env()), {
+    requireOverlap: false,
+    maxInFlight: 0,
     apps: "srv/apps",
     routes: ["/sap/bc/z2ui5", "/rest/root/z2ui5"],
     roles: ["authenticated-user"],
@@ -218,4 +220,13 @@ test("the body is read whatever its Content-Type says - a POST without the heade
     assert.equal(r.status, 200, r.text.slice(0, 200));
     assert.equal(JSON.parse(r.text).S_FRONT.APP, "ZCL_JS_HELLO", `with ${JSON.stringify(headers)}: ${r.text.slice(0, 200)}`);
   }
+});
+
+test("runtime overlap and overload controls reject invalid settings", () => {
+  const c = config(env({ own: { max_in_flight: 8, require_overlap: true } }));
+  assert.equal(c.maxInFlight, 8);
+  assert.equal(c.requireOverlap, true);
+  for (const value of [-1, 0.1, "8", null])
+    assert.throws(() => config(env({ own: { max_in_flight: value } })), /max_in_flight/);
+  assert.throws(() => config(env({ own: { require_overlap: "yes" } })), /require_overlap/);
 });
