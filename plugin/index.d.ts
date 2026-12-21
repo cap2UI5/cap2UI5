@@ -418,3 +418,21 @@ export function shapeOf(value: unknown, path?: string[]): unknown;
  * tenant inside cds.tx({ tenant }).
  */
 export function purgeDrafts(options?: { hours?: number; now?: Date }): Promise<number>;
+
+/** One screen event. Only the declared state survives the roundtrip. */
+export interface ScreenContext<S extends object, L extends object> {
+  readonly state: S;
+  readonly locals: L;
+  readonly client: Client<S>;
+}
+
+/** Optional event-based API. Field names and client signatures follow defineApp. */
+export function defineScreen<S extends object, L extends object = Record<never, never>>(
+  name: string, screen: {
+    state(): S;
+    locals?(): L;
+    view(context: ScreenContext<S, L>): View | Promise<View>;
+    events?: Record<string, (context: ScreenContext<S, L>) => void | Promise<void>>;
+    agent?: AgentOption;
+  },
+): AppConstructor;

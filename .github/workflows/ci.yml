@@ -94,7 +94,7 @@ jobs:
   ci:
     needs: runtime
     name: ci (Node ${{ matrix.node }}, cds ${{ matrix.cds }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -143,6 +143,7 @@ jobs:
             '@cap-js/sqlite ' + require('@cap-js/sqlite/package.json').version,
             '@abap2ui5/node-runtime ' + require(require.resolve('@abap2ui5/node-runtime/package.json', { paths: ['plugin'] })).version].join(', ')"
       - run: npm run lint
+      - run: npm run test:types
       # the agent endpoint's vendored snapshot code against abap2UI5/mcp-server
       # at the commit it records (agent/lib/vendor/source.json, ADR-009)
       - run: npm run agent-vendor:check
@@ -248,12 +249,18 @@ jobs:
         with:
           name: runtime
           path: runtime
+      # Both builds currently report 1.152.0. The npm release speaks
+      # protocol revision 0.11. Upstream now uses KEEP routing (0.12).
+      - name: Select the conformance suite for the runtime under test
+        id: protocol
+        run: |
+          echo "ref=$(node -p "require('./runtime/package.json').abap2ui5.commit === '97b209bf7eaa09953ca4068acdbbcb1445fbaf3e' ? 'e5ecb277e24c8264daa28c9b6799f94e29a6483f' : '0bedae80b8618fb87de32263247fbd8fd2ccbc8d'")" >> "$GITHUB_OUTPUT"
       # The runner installs into this checkout's host directory and runs the
       # protocol's scripts - no credentials for them to read.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: abap2UI5/protocol
-          ref: e5ecb277e24c8264daa28c9b6799f94e29a6483f # main, protocol 3 revision 0.11 (the windowed tables are removed) - the commit abap2UI5's test.yaml pins
+          ref: ${{ steps.protocol.outputs.ref }}
           path: .protocol
           persist-credentials: false
       - run: npm run conformance -- .protocol --profile ui5 --json conformance.json

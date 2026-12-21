@@ -8,6 +8,16 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+### Added
+
+- Optional `defineScreen` with typed state, request-local dependencies, a
+  view and named event handlers. Existing `defineApp` calls stay unchanged.
+- Runtime adapter v1 checks the host and framework at startup. Set
+  `require_overlap` to require cooperative scheduling and `max_in_flight`
+  to reject excess work with 503.
+- Roundtrips wait in arrival order for capacity before acquiring a database
+  connection. The number admitted follows the configured pool size.
+
 ### Changed
 
 - **It hosts `@abap2ui5/node-runtime` 1.152.0 (abap2UI5 1.152.0)** - 0.8.0

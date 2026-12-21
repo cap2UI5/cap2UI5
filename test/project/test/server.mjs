@@ -187,3 +187,11 @@ export async function mcp(url, body, { user, headers = {} } = {}) {
 /** A tools/call message. */
 export const toolCall = (name, args = {}, id = 1) =>
   ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+
+// The published 1.152.0 and upstream's development build still have
+// the same version. Pin the two protocol variants by build identity.
+const runtime = createRequire(import.meta.url)("@abap2ui5/node-runtime/package.json");
+export const keepRoute = runtime.version !== "1.152.0"
+  ? runtime.version.localeCompare("1.152.0", "en", { numeric: true }) > 0
+  : runtime.abap2ui5?.commit !== "97b209bf7eaa09953ca4068acdbbcb1445fbaf3e";
+export const stateHash = (app, id) => keepRoute ? `#/app/${app}/${id}` : `#/z2ui5-xapp-state=${id}`;

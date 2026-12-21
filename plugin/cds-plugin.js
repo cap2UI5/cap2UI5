@@ -75,7 +75,7 @@ cds.on("bootstrap", (app) => {
   let served;
   let origins = new Map();                    // app -> "the project" or its package
   const afterLoad = [];                       // checks of the loaded apps - the agent's, where it is on
-  const ready = Promise.all([boot(), new Promise((resolve) => (served = resolve))])
+  const ready = Promise.all([boot(conf), new Promise((resolve) => (served = resolve))])
     .then(async ([host]) => {
       origins = await loadApps(conf);
       for (const check of afterLoad) check();
@@ -158,6 +158,7 @@ cds.on("bootstrap", (app) => {
     next(Object.assign(new cds.error(status, err.message), { code: String(status) }));
   };
 
+  const admit = require("./lib/capacity").capacity(cds.env.requires?.db?.pool?.max);
   let inFlight = 0;                              // roundtrips queued or running
   let warnedAt = -Infinity;                      // when the queue last said it was slow
 
@@ -229,6 +230,9 @@ cds.on("bootstrap", (app) => {
   // at most every ten seconds.
   async function roundtrip(req, res) {
     const arrived = Date.now();
+    if (conf.maxInFlight && inFlight >= conf.maxInFlight) {
+      return res.status(503).set("Retry-After", "1").type("text/plain").send("cap2ui5 busy");
+    }
     const ahead = inFlight++;
     const user = cds.context?.user;
     const owner = user?.id ? `${cds.context?.tenant ?? ""}\u0000${user.id}` : "";
@@ -241,14 +245,14 @@ cds.on("bootstrap", (app) => {
       return res.status(413).type("text/plain").set("X-Content-Type-Options", "nosniff").send(over);
     }
     try {
-      await cds.tx(async () => {
+      await admit(() => cds.tx(async () => {
         const host = await ready;
         await inFramework(() => {
           if (!req.body || !Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0);
           return host.withSession(req, answer, () => host.shim.run({ req, res: answer, class: "ZCL_SICF" }), { owner });
         });
         if (answer.failed) throw ROLLBACK;
-      });
+      }));
     } catch (e) {
       if (e !== ROLLBACK) return fail(e, res);
     } finally {

@@ -43,7 +43,7 @@ const { SELECT } = cds.ql;
 
 defineApp("BOOKS", class {
   search = "";
-  books  = t.table({ ID: 0, title: "", author: "", price: t.packed(9, 2) });
+  books  = t.table({ ID: "", title: "", author: "", price: t.packed(9, 2) });
 
   async main(client) {                  // async only because THIS app does I/O
     if (client.check_on_navigated()) {
@@ -96,6 +96,36 @@ at `/` lists the same addresses under "Web Applications".
 A project from `cds init` + `cds add nodejs` is an ES module project, hence
 `import`. In a CommonJS project, or in a `.cjs` file,
 `require("@cap2ui5/cds-plugin")` returns the same names.
+
+## Event handlers in JavaScript and TypeScript
+
+Use `defineScreen` for screens with a view and named events. It uses
+`defineApp` and passes the same client through. The view runs on first
+navigation and on return. Other roundtrips dispatch one matching event.
+A screen that needs to control that order can use `defineApp` directly.
+
+```ts
+import { defineScreen } from "@cap2ui5/cds-plugin";
+
+defineScreen("COUNTER", {
+  state: () => ({ clicks: 0 }),
+  locals: () => ({ started: Date.now() }),
+  view: ({ client }) => `<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">
+    <Button text="${client._bind("clicks")}" press="${client._event("INC")}"/>
+  </mvc:View>`,
+  events: {
+    INC({ state, locals, client }) {
+      state.clicks++;
+      client.message_toast_display(String(Date.now() - locals.started) + " ms");
+    },
+  },
+});
+```
+
+Compile TypeScript to JavaScript before loading the app. Declare lowercase
+draft fields in `state()`. Use `locals()` for fresh per-request dependencies
+or scratch data. Locals are never registered as fields. The optional
+`agent` policy works as it does on `defineApp`.
 
 ## The client is `z2ui5_if_client`, by its own names
 
@@ -390,6 +420,8 @@ Under `cds.requires.cap2ui5` - in `package.json`, a `.cdsrc.json`, a profile or
 | `body_parser.limit` | CAP's `cds.server.body_parser.limit`, else `10mb` | the largest roundtrip body; a larger one gets 413 |
 | `compression` | `true` | gzip for the page and the roundtrips, where the browser accepts it; `false` leaves compressing to a proxy in front |
 | `timeout` | `60000` | the milliseconds an app's async `main( )` may take. Roundtrips run one at a time per process, so a `main( )` that waits holds everybody else's; past the limit its roundtrip is given up with a 504, its draft is not written and the next one runs. `0` or `false` is no limit. A roundtrip that came in behind others and took a second or more - its wait and its own `main( )` - is logged as a warning |
+| `require_overlap` | `false` | refuse startup when the host lacks `outside()`. SQLite still serializes transactions |
+| `max_in_flight` | `0` | total running and waiting roundtrips per process. A positive integer enables rejection with HTTP 503 and Retry-After 1 before entering a transaction |
 | `max_values` | `50000` | how many values - objects, arrays and scalars - one roundtrip may carry; more is answered `413` before the framework parses it. Its parser blocks the process, and the time grows faster than the count: 50,000 took about five seconds, 300,000 in a 600 KB body 48. A model of a thousand rows of ten fields is 11,000. `0` or `false` is no limit |
 | `agent` | off | the MCP endpoint for AI agents - `true` or `{ path, apps, confirm, forbidden, retention }`; needs the package `@cap2ui5/agent`, see [Agents](#agents-the-mcp-endpoint) |
 
@@ -412,6 +444,15 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
 `defineExit({ onPage, onRoundtrip })`, one per project.
 
 ## In production
+
+The plugin admits work before opening a CAP transaction. It uses one slot
+less than the configured database pool maximum, with a minimum of one slot
+and eight slots when the maximum is unknown. A slot stays occupied through
+commit or rollback. The limit applies across all tenants in the process.
+Other CAP traffic can still exhaust the pool. Limit the total backlog with
+`max_in_flight` according to measured traffic. The default allows unlimited
+waiting. Neither limit interrupts a running framework call.
+
 
 - **Who may call:** set `roles` to the roles your identity provider grants
   (XSUAA scopes, IAS groups). The default, `authenticated-user`, is CAP's own
@@ -488,8 +529,9 @@ theme, the draft expiry, the CSRF gate — comes from the user exit,
 
 ## Performance
 
-A roundtrip carries the app's model: the framework restores it from the
-draft, runs the app and answers it whole. So what a roundtrip costs grows
+The browser sends changed paths, including cell deltas for tables. The
+framework can omit an unchanged model. When it sends a model it returns
+the complete bound data. Page large queries and only bind the current page. So what a roundtrip costs grows
 with the model - one editable table of n rows, measured with
 `npm run bench -- --rows <n>` in this repository (Node 22, a shared 4-core
 machine; take the ratios, not the seconds):
