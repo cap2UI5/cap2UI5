@@ -8,6 +8,8 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+## [0.9.0] - pending publication
+
 ### Added
 
 - Optional `defineScreen` with typed state, request-local dependencies, a
@@ -94,7 +96,7 @@ starts with 0, a minor release may break the API.
 
 - `index.d.ts`: `get_app( { } )` - no id - is typed as the running app,
   which it returns, not as a Promise. The README's sample peer range for a
-  package with apps was `^0.3.0`; it is `^0.8.0`.
+  package with apps was `^0.3.0`; it is `^0.9.0`.
 - **One request could hold every user's roundtrip for minutes.** Before
   `main( )` runs, every name in the page's query is asked of the framework's
   `get_start_param( )`, which reads the whole query again per name - inside

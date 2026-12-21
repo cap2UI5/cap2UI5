@@ -1,5 +1,11 @@
 # cap2UI5
 
+> **Development checkout, 0.9 release candidate.** The split agent and translator
+> require their matching plugin minor. Until all three packages are published,
+> follow the [0.8 installation guide](https://github.com/cap2UI5/cap2UI5/tree/v0.8.0)
+> for npm projects. The published 0.8 plugin bundles both features.
+
+
 **[abap2UI5](https://github.com/abap2UI5/abap2UI5) as a CAP plugin.** The real
 framework — the ABAP, downported and transpiled by `@abaplint/transpiler` over
 open-abap — runs inside your CAP server. Its drafts are a CDS entity in your
@@ -7,7 +13,7 @@ database, under your authorization. Your apps are plain JavaScript classes that
 read your entities with `cds.ql`.
 
 > [!IMPORTANT]
-> **Status: pre-release, on npm** as `@cap2ui5/cds-plugin`, tested end to end
+> **Status: published 0.8 line** as `@cap2ui5/cds-plugin`, tested end to end
 > (wire, restart, concurrency, browser). It pins `@abap2ui5/node-runtime`,
 > which abap2UI5 builds and publishes itself; `@cap2ui5/samples` brings
 > abap2UI5's samples as a package a project adds. While the version starts
@@ -245,3 +251,25 @@ produced, so a bump fails there and not on the wire.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Coding agents
+
+The [cap2ui5 skill](skills/cap2ui5/SKILL.md) includes JavaScript and
+TypeScript starters. Copy the skill directory into your agent's skill
+directory. Run `npm run test:starter` to exercise the templates against a
+real CAP server. To exercise human handover, start the test project with
+`CDS_REQUIRES_CAP2UI5_AGENT=true` after deploying its test database.
+The [executable MCP scenario](test/project/test/agent.test.mjs) starts
+ZCL_JS_BOOKS, searches for Raven and requests ADD. The agent receives a
+link to the unchanged draft. The user opens it with the same identity and
+decides whether to press Add.
+
+## Coordinated release
+
+The 0.9 candidate uses a shared version tag for the plugin, translator and
+agent. First publish the plugin, then bootstrap the two new npm packages
+as described in the release workflow. Verify their trusted publishers.
+Publish compatible samples and promote the documentation pins after the
+consumer tests pass. The daily Published channel workflow checks the latest
+plugin, runtime, optional peers, samples and stable documentation together.
+A missing first publication blocks automatic GitHub release notes.

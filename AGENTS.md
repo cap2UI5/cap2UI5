@@ -162,7 +162,7 @@ and `consumer-test` ran against the PUBLISHED runtime the plugin pins. npm
 lets a package be pointed at a workflow only once it exists, so a package's
 first version is published by hand (`npm publish --workspace <dir> --access
 public`) and its Trusted Publisher set right after - the commands are in the
-header of `release.yml`. Until then its publish step only warns. Never
+header of `release.yml`. A failed first publication blocks release notes. Never
 publish against the runtime stand-in.
 
 ## Running

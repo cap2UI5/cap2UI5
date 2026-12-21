@@ -1,5 +1,11 @@
 # @cap2ui5/abap2js
 
+> **Development checkout, 0.9 release candidate.** The split agent and translator
+> require their matching plugin minor. Until all three packages are published,
+> follow the [0.8 installation guide](https://github.com/cap2UI5/cap2UI5/tree/v0.8.0)
+> for npm projects. The published 0.8 plugin bundles both features.
+
+
 An abap2UI5 app class, translated into a cap2UI5 app module for
 [`@cap2ui5/cds-plugin`](https://www.npmjs.com/package/@cap2ui5/cds-plugin) -
 line for line.

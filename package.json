@@ -23,8 +23,9 @@
     "agent-vendor": "node scripts/vendor-agent.mjs",
     "agent-vendor:check": "node scripts/vendor-agent.mjs --check",
     "bench:load": "npm --workspace test/project run bench:load --",
-    "test:types": "tsc --noEmit --strict --module node16 --target es2022 test/project/test/screen.types.ts",
-    "runtime:parallel": "sh scripts/parallel-runtime.sh"
+    "test:types": "tsc --noEmit --strict --module node16 --target es2022 test/project/test/screen.types.ts skills/cap2ui5/assets/search.ts",
+    "runtime:parallel": "sh scripts/parallel-runtime.sh",
+    "test:starter": "npm --workspace test/project exec -- node --test test/starter.test.mjs"
   },
   "devDependencies": {
     "eslint": "^10",

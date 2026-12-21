@@ -1,0 +1,4 @@
+interface:
+  display_name: "cap2UI5"
+  short_description: "Build and test server-driven SAPUI5 apps in CAP"
+  default_prompt: "Use $cap2ui5 to build and test an app in my CAP project."
