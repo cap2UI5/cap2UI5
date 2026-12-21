@@ -420,19 +420,33 @@ export function shapeOf(value: unknown, path?: string[]): unknown;
 export function purgeDrafts(options?: { hours?: number; now?: Date }): Promise<number>;
 
 /** One screen event. Only the declared state survives the roundtrip. */
-export interface ScreenContext<S extends object, L extends object> {
+export interface ScreenContext<S extends object, L extends object, E extends string = string> {
   readonly state: S;
   readonly locals: L;
-  readonly client: Client<S>;
+  readonly client: Omit<Client<S>, "_event"> & {
+    _event(val: E): string;
+    _event(params: { val: E; t_arg?: unknown[]; s_ctrl?: EventControl; arg?: unknown }): string;
+  };
 }
 
 /** Optional event-based API. Field names and client signatures follow defineApp. */
-export function defineScreen<S extends object, L extends object = Record<never, never>>(
+export function defineScreen<S extends object, L extends object = Record<never, never>, E extends string = string>(
   name: string, screen: {
     state(): S;
     locals?(): L;
-    view(context: ScreenContext<S, L>): View | Promise<View>;
-    events?: Record<string, (context: ScreenContext<S, L>) => void | Promise<void>>;
+    view(context: ScreenContext<S, L, E>): View | Promise<View>;
+    events?: Record<E, (context: ScreenContext<S, L, E>) => void | Promise<void>>;
     agent?: AgentOption;
   },
 ): AppConstructor;
+
+export interface ControlProps {
+  Button: { text?: string; icon?: string; press?: string; enabled?: boolean | string; type?: "Default" | "Accept" | "Reject" | "Emphasized" | "Transparent" };
+  Input: { value?: string; placeholder?: string; change?: string; editable?: boolean | string };
+  SearchField: { value?: string; placeholder?: string; search?: string };
+  Text: { text?: string; wrapping?: boolean | string };
+  Title: { text?: string; level?: string };
+  CheckBox: { selected?: boolean | string; text?: string; select?: string };
+}
+export function control<T extends keyof ControlProps>(parent: z2ui5_cl_ui5_view_builder,
+  name: T, properties: ControlProps[T]): z2ui5_cl_ui5_view_builder;

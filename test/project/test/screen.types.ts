@@ -1,4 +1,4 @@
-import { defineScreen, t } from "@cap2ui5/cds-plugin";
+import { defineScreen, t, control, ViewBuilder } from "@cap2ui5/cds-plugin";
 
 defineScreen("TYPED", {
   state: () => ({ query: "", rows: t.table({ title: "" }) }),
@@ -6,7 +6,13 @@ defineScreen("TYPED", {
   view({ client }) {
     // @ts-expect-error a local service cannot be bound as a draft attribute
     client._bind("search");
-    return client._bind("query");
+    const root = ViewBuilder.factory().ele("VBox");
+    control(root, "SearchField", { value: client._bind("query"), search: client._event("SEARCH") });
+    // @ts-expect-error handler name is inferred from events
+    client._event("SERACH");
+    // @ts-expect-error the search event belongs to SearchField
+    control(root, "Button", { search: "X" });
+    return root.stringify();
   },
   events: {
     async SEARCH({ state, locals }) {

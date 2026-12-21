@@ -121,6 +121,7 @@ function abap2jsCommand(argv) {
 function main(argv) {
   const [command, ...rest] = argv;
   if (command === "abap2js") return abap2jsCommand(rest);
+  if (["create","add","doctor","check","upgrade"].includes(command)) return require("../lib/project").command(argv);
   console.error(command ? `unknown command ${command}\n${USAGE}` : USAGE);
   return 1;
 }

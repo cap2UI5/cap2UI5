@@ -102,6 +102,7 @@ class ZCL_CDS_DRAFT_STORE {
     // store does: PostgreSQL aborts the transaction a failed INSERT ran in
     // (drafts.test.mjs). One primary-key read per click buys a store that
     // behaves the same on every database.
+    require("./metrics").size.record(Buffer.byteLength(row.data));
     const existing = await run(SELECT.one.from(Drafts).columns("owner").where({ id: row.id }));
     if (!existing) {
       await run(INSERT.into(Drafts).entries(row));

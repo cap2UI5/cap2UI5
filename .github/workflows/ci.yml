@@ -222,6 +222,12 @@ jobs:
         run: npm pkg set "dependencies.@abap2ui5/node-runtime=$(node -p "require('./runtime/package.json').version")" --workspace plugin
       - run: npm install --no-audit --no-fund
       - run: npm run test:postgres
+      - name: Compare one and four processes on the same PostgreSQL drafts
+        run: |
+          set -o pipefail
+          for instances in 1 4; do
+            npm run bench:load -- "$instances" 2 20 | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
   # abap2UI5/protocol's backend conformance suite against THIS checkout: the
   # protocol's own runner (scripts/run-conformance.mjs there) starts its

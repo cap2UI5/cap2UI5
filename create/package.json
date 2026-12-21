@@ -1,0 +1,11 @@
+{
+  "name": "create-cap2ui5",
+  "version": "0.1.0",
+  "description": "Scaffold a cap2UI5 CAP project",
+  "license": "MIT",
+  "bin": {"create-cap2ui5":"index.cjs"},
+  "engines":{"node":">=22"},
+  "files":["index.cjs","project.js","LICENSE"],
+  "scripts":{"prepack":"node prepare.cjs"},
+  "repository":{"type":"git","url":"git+https://github.com/cap2UI5/cap2UI5.git","directory":"create"}
+}

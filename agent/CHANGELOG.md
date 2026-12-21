@@ -7,7 +7,7 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
-## [0.9.0] - pending publication
+## [0.9.0] - 2026-12-21
 
 ### Changed
 
