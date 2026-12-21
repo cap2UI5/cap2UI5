@@ -1,9 +1,10 @@
 # @cap2ui5/cds-plugin
 
-> **Development checkout, 0.9 release candidate.** The split agent and translator
-> require their matching plugin minor. Until all three packages are published,
-> follow the [0.8 installation guide](https://github.com/cap2UI5/cap2UI5/tree/v0.8.0)
-> for npm projects. The published 0.8 plugin bundles both features.
+[![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://cap2ui5.github.io/docs/guide/versions)
+
+**Stable 0.9.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
+for the plugin, optional translator and agent. [Try the playground](https://cap2ui5.github.io/samples/).
 
 
 **[abap2UI5](https://github.com/abap2UI5/abap2UI5) as a CAP plugin.** Build
@@ -358,14 +359,14 @@ the same one:
 
 ```json
 "cap2ui5": { "apps": "srv/apps" },
-"peerDependencies": { "@cap2ui5/cds-plugin": "^0.8.0" }
+"peerDependencies": { "@cap2ui5/cds-plugin": "^0.9.0" }
 ```
 
 The range moves in lockstep with the plugin's minor version, and stays that
-narrow on purpose: `^0.8.0` is 0.8.x only, and while the plugin is 0.x a
+narrow on purpose: `^0.9.0` is 0.9.x only, and while the plugin is 0.x a
 minor release may break the API an app is written against (the CHANGELOG
 says so, and the release after 0.3.1 did: only bound fields are sent to
-the browser, and a camelCase field is refused). A range like `>=0.8.0 <1` would let npm install
+the browser, and a camelCase field is refused). A range like `>=0.9.0 <1` would let npm install
 a plugin the package's apps have never run on, and they would break where
 they are used instead of at `npm install`. So a package with apps publishes
 a release for each plugin minor, with the range that names it; from 1.0 on,

@@ -73,12 +73,14 @@ const proj = path.join(dir, "proj");
 try {
   console.log(`consumer-test: ${dir}`);
 
+  const published = process.argv.includes("--published");
+  const latest = name => "@cap2ui5/"+name+"@latest";
   // --- pack, exactly as publish would ---------------------------------------
-  for (const pkg of ["plugin", "runtime", "abap2js", "agent"]) {
+  if (!published) for (const pkg of ["plugin", "runtime", "abap2js", "agent"]) {
     run("npm", ["pack", "--pack-destination", dir], path.join(ROOT, pkg));
   }
   const tarballs = fs.readdirSync(dir).filter((f) => f.endsWith(".tgz"));
-  check("the four packages pack", tarballs.length === 4, tarballs.join(" "));
+  if (!published) check("the four packages pack", tarballs.length === 4, tarballs.join(" "));
   const translator = tarballs.find((t) => t.startsWith("cap2ui5-abap2js-"));
 
   // --- a CAP project that has never heard of this repository ----------------
@@ -138,7 +140,7 @@ ENDCLASS.
 `);
 
   run("npm", ["install", "--no-audit", "--no-fund",
-    ...tarballs.filter((t) => t !== translator).map((t) => path.join(dir, t))], proj);
+    ...published ? [latest("cds-plugin"),latest("agent")] : tarballs.filter((t) => t !== translator).map((t) => path.join(dir, t))], proj);
   check("npm install of the plugin, the runtime and the agent endpoint succeeds", true);
 
   // --- the translator is a package of its own -------------------------------
@@ -148,7 +150,7 @@ ENDCLASS.
     !fs.existsSync(path.join(proj, "node_modules", "@abaplint", "core")));
   check("the plugin installs no cap2ui5 command",
     !fs.existsSync(path.join(proj, "node_modules", ".bin", "cap2ui5")));
-  run("npm", ["install", "--no-audit", "--no-fund", "--save-dev", path.join(dir, translator)], proj);
+  run("npm", ["install", "--no-audit", "--no-fund", "--save-dev", ...published ? [latest("abap2js"),latest("samples")] : [path.join(dir, translator)]], proj);
 
   let translated;
   try {
@@ -270,6 +272,25 @@ ENDCLASS.
                  SEARCH: id ? "" : "?app_start=ZCL_PROBE", HASH: "", CONFIG: {} },
       XX: {}, MODEL: model } });
 
+    if (published) {
+      const apps=fs.readdirSync(path.join(proj,"node_modules/@cap2ui5/samples/srv/apps")).filter(f=>/^z2ui5_cl_smp_app_[0-9]+[.]js$/.test(f));
+      check("76 packaged samples present", apps.length===76);
+      async function sample(app,id="",event="",data={}) {
+        const r=await fetch(url+"/rest/root/z2ui5",{method:"POST",headers:auth,body:body(id,event,data).replaceAll("ZCL_PROBE",app)});
+        if(!r.ok) throw Error(app+" returned "+r.status);
+        return r.json();
+      }
+      for(const file of apps){
+        const name=file.slice(0,-3).toUpperCase();
+        const result=await sample(name);
+        const xml=result.S_FRONT?.VIEWS?.MAIN?.XML;
+        check(name,!!result.S_FRONT?.ID && (name.endsWith("_534") ? !xml : xml?.includes('title="abap2UI5 - ')));
+        if(name.endsWith("_494")){
+          const greet=await sample(name,result.S_FRONT.ID,"GREET",{NAME:"Ada"});
+          check("sample GREET event",greet.MODEL?.GREETING==="Hello Ada!");
+        }
+      }
+    }
     const page = await fetch(`${url}/rest/root/z2ui5?app_start=ZCL_PROBE`, { headers: auth });
     const html = await page.text();
     check("GET serves the bootstrap page", page.status === 200 && html.length > 5_000,

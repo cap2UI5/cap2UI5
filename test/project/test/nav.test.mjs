@@ -143,7 +143,9 @@ test("the client is z2ui5_if_client by name: every method and constant of it, an
   // serves declares the method then. The assertion below fails with the pin
   // bump and names what to delete - an exception nobody has to remember.
   const NOT_WIRED = { window_bind_tab: "1.152.0" };     // the method -> the last release that declares it
-  const pin = createRequire(import.meta.url)("@cap2ui5/cds-plugin/package.json").dependencies["@abap2ui5/node-runtime"];
+  // CI substitutes the upstream build in the workspace manifest. Retire
+  // compatibility code only when the committed dependency actually changes.
+  const pin = process.env.CAP2UI5_RELEASE_PIN ?? createRequire(import.meta.url)("@cap2ui5/cds-plugin/package.json").dependencies["@abap2ui5/node-runtime"];
   assert.match(pin, /^\d+\.\d+\.\d+$/, "the plugin pins ONE runtime version - the exception below is decided by it");
   const after = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
   const stale = Object.entries(NOT_WIRED).filter(([, last]) => after(pin, last)).map(([m]) => m);

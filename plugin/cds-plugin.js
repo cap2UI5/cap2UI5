@@ -158,6 +158,7 @@ cds.on("bootstrap", (app) => {
     next(Object.assign(new cds.error(status, err.message), { code: String(status) }));
   };
 
+  const telemetry = require("./lib/metrics");
   const admit = require("./lib/capacity").capacity(cds.env.requires?.db?.pool?.max);
   let inFlight = 0;                              // roundtrips queued or running
   let warnedAt = -Infinity;                      // when the queue last said it was slow
@@ -231,6 +232,7 @@ cds.on("bootstrap", (app) => {
   async function roundtrip(req, res) {
     const arrived = Date.now();
     if (conf.maxInFlight && inFlight >= conf.maxInFlight) {
+      telemetry.rejected.add(1);
       return res.status(503).set("Retry-After", "1").type("text/plain").send("cap2ui5 busy");
     }
     const ahead = inFlight++;
@@ -245,7 +247,7 @@ cds.on("bootstrap", (app) => {
       return res.status(413).type("text/plain").set("X-Content-Type-Options", "nosniff").send(over);
     }
     try {
-      await admit(() => cds.tx(async () => {
+      await telemetry.timed(admit, () => cds.tx(async () => {
         const host = await ready;
         await inFramework(() => {
           if (!req.body || !Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0);

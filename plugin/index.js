@@ -14,7 +14,9 @@ const { defineExit } = require("./lib/define-exit");
 const { z2ui5_cl_ui5_view_builder } = require("./lib/view-builder");
 const { purge: purgeDrafts } = require("./lib/draft-store");
 
+const { control } = require("./lib/controls");
 module.exports = {
+  control,
   defineScreen,
   defineApp, defineExit, t, shapeOf, z2ui5_cl_ui5_view_builder, z2ui5_if_client,
   ViewBuilder: z2ui5_cl_ui5_view_builder, purgeDrafts,

@@ -7,7 +7,12 @@ function capacity(poolMax) {
   let active = 0;
   return async function run(fn) {
     if (active < limit) active++;
-    else await new Promise(resolve => waiting.push(resolve));
+    else {
+      const { queued } = require("./metrics");
+      queued.add(1);
+      try { await new Promise(resolve => waiting.push(resolve)); }
+      finally { queued.add(-1); }
+    }
     try {
       return await fn();
     } finally {

@@ -1,9 +1,10 @@
 # cap2UI5
 
-> **Development checkout, 0.9 release candidate.** The split agent and translator
-> require their matching plugin minor. Until all three packages are published,
-> follow the [0.8 installation guide](https://github.com/cap2UI5/cap2UI5/tree/v0.8.0)
-> for npm projects. The published 0.8 plugin bundles both features.
+[![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://cap2ui5.github.io/docs/guide/versions)
+
+**Stable 0.9.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
+for the plugin, optional translator and agent. [Try the playground](https://cap2ui5.github.io/samples/).
 
 
 **[abap2UI5](https://github.com/abap2UI5/abap2UI5) as a CAP plugin.** The real
@@ -13,7 +14,7 @@ database, under your authorization. Your apps are plain JavaScript classes that
 read your entities with `cds.ql`.
 
 > [!IMPORTANT]
-> **Status: published 0.8 line** as `@cap2ui5/cds-plugin`, tested end to end
+> **Status: published 0.9 line** as `@cap2ui5/cds-plugin`, tested end to end
 > (wire, restart, concurrency, browser). It pins `@abap2ui5/node-runtime`,
 > which abap2UI5 builds and publishes itself; `@cap2ui5/samples` brings
 > abap2UI5's samples as a package a project adds. While the version starts
@@ -266,10 +267,23 @@ decides whether to press Add.
 
 ## Coordinated release
 
-The 0.9 candidate uses a shared version tag for the plugin, translator and
+Version 0.9 uses a shared version tag for the plugin, translator and
 agent. First publish the plugin, then bootstrap the two new npm packages
 as described in the release workflow. Verify their trusted publishers.
 Publish compatible samples and promote the documentation pins after the
 consumer tests pass. The daily Published channel workflow checks the latest
 plugin, runtime, optional peers, samples and stable documentation together.
 A missing first publication blocks automatic GitHub release notes.
+
+### Development tools
+
+[Try the creator from source](create/README.md). The new CLI commands and
+typed control builder require this branch. The stable packages remain usable
+with the generated starter. Configure an OpenTelemetry SDK before loading CAP
+to export `cap2ui5.*` metrics. Queue wait covers admission to the plugin only.
+
+For a coordinated release run `node scripts/prepare-release.mjs X.Y.Z YYYY-MM-DD`
+to list changes, then append `--write` and review all three changelogs and
+peer ranges. Update starter pins after publication. The scheduled channel job
+checks npm, the published ZIP, the homepage, stack and stable guide.
+`node scripts/consumer-test.mjs --published` exercises all 76 published samples.

@@ -1,9 +1,10 @@
 # @cap2ui5/abap2js
 
-> **Development checkout, 0.9 release candidate.** The split agent and translator
-> require their matching plugin minor. Until all three packages are published,
-> follow the [0.8 installation guide](https://github.com/cap2UI5/cap2UI5/tree/v0.8.0)
-> for npm projects. The published 0.8 plugin bundles both features.
+[![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@cap2ui5/abap2js)](https://cap2ui5.github.io/docs/guide/versions)
+
+**Stable 0.9.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
+for the plugin, optional translator and agent. [Try the playground](https://cap2ui5.github.io/samples/).
 
 
 An abap2UI5 app class, translated into a cap2UI5 app module for

@@ -1,5 +1,6 @@
 name: Published channel
 on:
+  workflow_call:
   schedule:
     - cron: '33 6 * * *'
   workflow_dispatch:
@@ -21,3 +22,15 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node scripts/check-channel.mjs .docs/docs/guide/versions.md
+      - run: node scripts/consumer-test.mjs --published
+      - run: bash scripts/test-create.sh
+      - name: Check published gallery starter and reference stack
+        run: |
+          curl -fsSL --retry 3 https://cap2ui5.github.io/samples/493.zip -o starter.zip
+          unzip -p starter.zip package.json > starter.json
+          curl -fsSL https://raw.githubusercontent.com/cap2UI5/samples-stack/main/package.json -o stack.json
+          curl -fsSL https://cap2ui5.github.io/ | grep -q 'samples/lab.html'
+          for file in starter stack; do
+            range=$(node -p "require('./$file.json').dependencies['@cap2ui5/cds-plugin']")
+            npm view "@cap2ui5/cds-plugin@$range" version --json | grep -F "\"$(npm view @cap2ui5/cds-plugin version)\""
+          done

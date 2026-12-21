@@ -217,3 +217,9 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  verify-published:
+    needs: notes
+    permissions:
+      contents: read
+    uses: ./.github/workflows/channel.yml
