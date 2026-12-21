@@ -1,5 +1,11 @@
 # @cap2ui5/cds-plugin
 
+> **Development checkout, 0.9 release candidate.** The split agent and translator
+> require their matching plugin minor. Until all three packages are published,
+> follow the [0.8 installation guide](https://github.com/cap2UI5/cap2UI5/tree/v0.8.0)
+> for npm projects. The published 0.8 plugin bundles both features.
+
+
 **[abap2UI5](https://github.com/abap2UI5/abap2UI5) as a CAP plugin.** Build
 SAPUI5 apps inside your CAP backend, as plain JavaScript classes — no frontend
 project, no `manifest.json`, no second build pipeline.

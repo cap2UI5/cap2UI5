@@ -1,5 +1,11 @@
 # @cap2ui5/agent
 
+> **Development checkout, 0.9 release candidate.** The split agent and translator
+> require their matching plugin minor. Until all three packages are published,
+> follow the [0.8 installation guide](https://github.com/cap2UI5/cap2UI5/tree/v0.8.0)
+> for npm projects. The published 0.8 plugin bundles both features.
+
+
 The MCP endpoint of [`@cap2ui5/cds-plugin`](https://www.npmjs.com/package/@cap2ui5/cds-plugin):
 AI agents operate a cap2UI5 server's apps, as the CAP user who calls.
 
