@@ -8,6 +8,8 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-21
+
 - Typed screen events, a control builder and OpenTelemetry metrics for admission wait, queue depth, rejection, active requests, duration, draft bytes and process RSS.
 
 ## [0.9.0] - 2026-12-21
