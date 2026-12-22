@@ -7,6 +7,8 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
 - Translate DELETE itab WHERE on standard tables and preserve literal row defaults in VALUE. Add CRUD and master-detail starter options.
 
 ## [0.10.0] - 2026-12-21

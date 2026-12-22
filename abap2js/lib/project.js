@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const versions = { "cds-plugin":"0.10.0", agent:"0.10.0", abap2js:"0.10.0", samples:"0.5.2" };
+const versions = { "cds-plugin":"0.11.0", agent:"0.11.0", abap2js:"0.11.0", samples:"0.5.3" };
 const save = (file, obj) => fs.writeFileSync(file, JSON.stringify(obj, null, 2)+"\n");
 const load = file => JSON.parse(fs.readFileSync(file,"utf8"));
 function app(name, book, esm) {

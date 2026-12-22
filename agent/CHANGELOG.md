@@ -7,6 +7,10 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
+- Support plugin 0.11.x. The MCP interface remains unchanged.
+
 ## [0.10.0] - 2026-12-21
 
 - Align the plugin peer dependency with 0.10.0. The MCP interface is unchanged.
