@@ -7,6 +7,11 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 npm install ./create-cap2ui5-*.tgz
 node_modules/.bin/create-cap2ui5 books --ts --bookshop --samples --translator --agent
+for template in crud master-detail; do
+  node_modules/.bin/create-cap2ui5 "$template" --ts "--$template"
+  ln -s "$root/node_modules" "$template/node_modules"
+  "$root/node_modules/.bin/tsc" -p "$template"
+done
 cd books
 export NODE_PATH="$PWD/node_modules"
 npm install

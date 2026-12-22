@@ -1075,7 +1075,7 @@ class MethodGen {
             "not supported, declare it before the loop", s);
         }
       }
-      if (k === "Move") {
+      if (k === "Move" || k === "DeleteInternal") {
         const target = s.findDirectExpression(E.Target);
         if (target && !target.findDirectExpression(E.InlineData) && target.getChildren().length === 1) {
           this.reassigned.add(lc(text(target)));
@@ -1254,6 +1254,17 @@ class MethodGen {
       case "Return": return this.def.returning ? `return ${jsName(this.def.returning.name)};` : "return;";
       case "Exit": return "break;";
       case "Continue": return "continue;";
+      case "DeleteInternal": {
+        const E = A().Expressions;
+        const where = s.findDirectExpression(E.ComponentCond);
+        const target = s.findDirectExpression(E.Target);
+        if (!where || !target || s.getChildren().filter(isToken).map(text).join(" ").toLowerCase() !== "delete where .")
+          this.fail("Only DELETE itab WHERE is supported", s);
+        const t = this.target(target);
+        if (t.type?.k !== "table" || t.type.sorted || t.component) this.fail("DELETE requires a standard table", s);
+        const cond = this.componentCond(where, "_where_row", t.type.row);
+        return `${t.js} = ${t.js}.filter((_where_row) => !(${cond}));`;
+      }
       case "InsertInternal": case "Append": return this.insert(s);
       default:
         this.fail(`${k} is not supported yet`, s);
@@ -2189,19 +2200,40 @@ class MethodGen {
     const lines = children(body, "ValueBodyLine");
     if (lines.length) {
       const rowType = type?.k === "table" ? type.row : undefined;
+      // A component specified before a row applies to all subsequent rows.
+      // Only duplicate literal expressions. Re-evaluating a call per row would change it.
+      const defaults = new Map();
+      const inherited = new Map();
+      for (const part of body.getChildren()) {
+        if (isToken(part)) continue;
+        if (kind(part) === "FieldAssignment") {
+          const value = text(part.findDirectExpression(E.Source));
+          if (!/^(?:\d+|`(?:[^`]|``)*`|'(?:[^']|'')*'|abap_true|abap_false)$/i.test(value))
+            this.fail("Only literal row defaults in VALUE are supported", part);
+          defaults.set(lc(text(part.findDirectExpression(E.FieldSub))), part);
+        } else if (kind(part) === "ValueBodyLine" && defaults.size) {
+          inherited.set(part, [...defaults.values()]);
+        }
+      }
       let out = "[";
       lines.forEach((line, idx) => {
         const lead = this.g.lead(line);
         const sep = idx ? "," : "";
-        out += `${sep}${lead || (idx ? " " : " ")}${this.valueLine(line, rowType, copy)}`;
+        out += `${sep}${lead || (idx ? " " : " ")}${this.valueLine(line, rowType, copy, inherited.get(line))}`;
       });
       return `${out} ]`;
     }
     return this.fieldsLiteral(children(body, "FieldAssignment"), type, copy);
   }
-  valueLine(line, rowType, copy) {
+  valueLine(line, rowType, copy, defaults = []) {
     const E = A().Expressions;
     const assigns = children(line, "FieldAssignment");
+    if (defaults.length) {
+      if (line.findDirectExpression(E.Source)) this.fail("Whole rows with VALUE defaults are not supported", line);
+      const named = new Set(assigns.map(a => lc(text(a.findDirectExpression(E.FieldSub)))));
+      const shared = defaults.filter(a => !named.has(lc(text(a.findDirectExpression(E.FieldSub)))));
+      return this.fieldsLiteral([...shared, ...assigns], rowType, copy);
+    }
     if (assigns.length) return this.fieldsLiteral(assigns, rowType, copy);
     const src = line.findDirectExpression(E.Source);
     if (src) return copy && rowType ? this.stored(rowType, src, this.source(src, rowType, copy), line) : this.source(src, rowType, copy);

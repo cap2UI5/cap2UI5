@@ -53,7 +53,7 @@ function maxValuesOf(value) {
 /** The settings this plugin reads, and those CAP itself keeps in any
  *  cds.requires entry. Anything else is a misspelling - "timout", "limit"
  *  where body_parser.limit is meant - and fails the start: it would do nothing. */
-const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "max_values", "agent", "require_overlap", "max_in_flight"];
+const KNOWN = ["apps", "roles", "routes", "body_parser", "compression", "timeout", "max_values", "agent", "require_overlap", "max_in_flight", "queue_timeout"];
 const CAPS_OWN = ["model", "kind", "impl", "credentials", "vcap", "binding", "service"];
 
 function unknownKeys(conf) {
@@ -94,6 +94,8 @@ function config(env = cds.env) {
   unknownKeys(conf);
   if (conf.require_overlap !== undefined && typeof conf.require_overlap !== "boolean")
     throw new Error("[cap2ui5] require_overlap must be true or false");
+  if (conf.queue_timeout !== undefined && (!Number.isSafeInteger(conf.queue_timeout) || conf.queue_timeout < 0 || conf.queue_timeout > 2147483647))
+    throw new Error("[cap2ui5] queue_timeout must be an integer between 0 and 2147483647 ms");
   if (conf.max_in_flight !== undefined && (!Number.isSafeInteger(conf.max_in_flight) || conf.max_in_flight < 0))
     throw new Error("[cap2ui5] max_in_flight must be a non-negative integer");
   // A route or a list of them. The shipped defaults are in cds.env already,
@@ -107,6 +109,7 @@ function config(env = cds.env) {
   }
   return {
     requireOverlap: conf.require_overlap ?? false,
+    queueTimeout: conf.queue_timeout ?? 0,
     maxInFlight: conf.max_in_flight ?? 0,
     apps: conf.apps ?? DEFAULTS.apps,
     routes,

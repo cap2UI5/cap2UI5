@@ -159,7 +159,7 @@ cds.on("bootstrap", (app) => {
   };
 
   const telemetry = require("./lib/metrics");
-  const admit = require("./lib/capacity").capacity(cds.env.requires?.db?.pool?.max);
+  const admit = require("./lib/capacity").capacity(cds.env.requires?.db?.pool?.max, conf.queueTimeout);
   let inFlight = 0;                              // roundtrips queued or running
   let warnedAt = -Infinity;                      // when the queue last said it was slow
 
@@ -256,6 +256,10 @@ cds.on("bootstrap", (app) => {
         if (answer.failed) throw ROLLBACK;
       }));
     } catch (e) {
+      if (e instanceof require("./lib/capacity").QueueTimeout) {
+        telemetry.rejected.add(1);
+        return res.status(503).set("Retry-After", "1").type("text/plain").send("cap2ui5 busy");
+      }
       if (e !== ROLLBACK) return fail(e, res);
     } finally {
       inFlight--;

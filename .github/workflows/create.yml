@@ -1,0 +1,25 @@
+name: Publish generator
+on:
+  push:
+    tags: ["create-cap2ui5@*"]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - working-directory: create
+        run: |
+          test "$GITHUB_REF_NAME" = "create-cap2ui5@$(node -p 'require("./package.json").version')"
+          npm install -g npm@12.0.2
+          npm pack --dry-run
+          npm publish --access public --provenance

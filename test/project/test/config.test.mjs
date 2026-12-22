@@ -25,6 +25,7 @@ const s = serve();                                 // the test project, for what
 test("the defaults: srv/apps, authenticated users, both routes, 10mb, gzip", () => {
   assert.deepEqual(config(env()), {
     requireOverlap: false,
+    queueTimeout: 0,
     maxInFlight: 0,
     apps: "srv/apps",
     routes: ["/sap/bc/z2ui5", "/rest/root/z2ui5"],
@@ -223,7 +224,10 @@ test("the body is read whatever its Content-Type says - a POST without the heade
 });
 
 test("runtime overlap and overload controls reject invalid settings", () => {
-  const c = config(env({ own: { max_in_flight: 8, require_overlap: true } }));
+  const c = config(env({ own: { queue_timeout: 1200, max_in_flight: 8, require_overlap: true } }));
+  assert.equal(c.queueTimeout, 1200);
+  for (const queue_timeout of [-1, 2.5, 2147483648, "10"])
+    assert.throws(() => config(env({ own: { queue_timeout } })), /queue_timeout/);
   assert.equal(c.maxInFlight, 8);
   assert.equal(c.requireOverlap, true);
   for (const value of [-1, 0.1, "8", null])
