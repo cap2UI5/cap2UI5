@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 (cd create && npm pack --pack-destination "$tmp")
 if [[ ${1:-} == --candidate ]]; then
-  npm pack --workspace plugin --workspace agent --workspace abap2js --pack-destination "$tmp"
+  npm pack --workspace runtime --workspace plugin --workspace agent --workspace abap2js --pack-destination "$tmp"
 fi
 cd "$tmp"
 npm install ./create-cap2ui5-*.tgz
@@ -22,7 +22,7 @@ node_modules/.bin/create-cap2ui5 books --ts --bookshop --samples --translator --
           require("node:fs").accessSync("../cap2ui5-"+name.split("/")[1]+"-"+version+".tgz");
       }'
     npm pkg delete devDependencies.@cap2ui5/samples
-    npm install ../cap2ui5-*.tgz
+    npm install ../abap2ui5-node-runtime-*.tgz ../cap2ui5-*.tgz
   else
     npm install
     node "$root/abap2js/bin/cap2ui5.js" add sample 493
