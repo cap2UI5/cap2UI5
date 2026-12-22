@@ -100,3 +100,14 @@ source. Configure your application's OTel exporter for cumulative histograms
 and adjust unit suffixes to the collector in use. Queue wait counts admitted
 requests. Rejections include both limits. Compare runs at the same concurrency.
 Keep overlap gated on the upstream session contract and isolation tests.
+
+## Compare a release and a candidate
+
+Dispatch CI twice at the same commit, once with the pinned runtime_version
+and once with the proposed runtime_version. Download the postgres-load
+artifacts. Each line in load.ndjson records one process count and user count,
+including requests per second, p50, p95 and p99 in milliseconds, and the sum
+of server RSS in KiB sampled at the end of the round. Compare the same
+worker count, delay, user count and rounds. RSS is a snapshot, not peak usage.
+Start at one user, then compare 10, 50 and 100. Recheck draft isolation and
+restart recovery before adopting a faster runtime.

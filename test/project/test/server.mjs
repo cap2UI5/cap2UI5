@@ -112,7 +112,7 @@ export async function boot(label, { port = 0, env = {}, root = TEST_PROJECT } = 
     const listening = /server listening on[^\n]*?:\/\/[^:/\s']+:(\d+)/.exec(out);
     if (listening) {
       const at = Number(listening[1]);
-      return { port: at, url: `http://127.0.0.1:${at}/rest/root/z2ui5`, out: () => out, kill, label, seconds: i + 1 };
+      return { pid: p.pid, port: at, url: `http://127.0.0.1:${at}/rest/root/z2ui5`, out: () => out, kill, label, seconds: i + 1 };
     }
     if (p.exitCode !== null) throw new Error(`${label} died:\n${out.slice(-1500)}`);
   }

@@ -85,3 +85,16 @@ test("another tenant's draft id finds nothing - the draft is not in its database
   assert.equal(again.status, 200, again.text.slice(0, 500));
   assert.equal(actions(again)[0]?.[2], "note: only t1's");
 });
+
+test("concurrent drafts stay isolated while the other tenant is reading", async () => {
+  const owners=["alice","erin","bob","erin"];
+  const notes=await Promise.all(owners.map((user,i)=>note(user,"parallel "+i)));
+  await Promise.all(notes.map(async ({next},i)=>{
+    const user=owners[i]==="erin"?"alice":"erin";
+    const response=await post(s.url,{app:APP,user,id:next,event:"SHOW",model:{}});
+    assert.equal(response.status,410);
+    assert.doesNotMatch(response.text,/parallel/);
+    const own=await post(s.url,{app:APP,user:owners[i],id:next,event:"SHOW",model:{}});
+    assert.equal(actions(own)[0]?.[2],"note: parallel "+i);
+  }));
+});

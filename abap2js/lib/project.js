@@ -60,11 +60,12 @@ ${editable ? `    NEW({state}) { state.selected = 0; state.title = ""; },
 }
 
 function create([name,...flags]) {
+  if (flags.includes("--agent-app")) flags.push("--agent","--bookshop");
   const has = flag => flags.includes("--"+flag);
   if (!name || !/^[a-z0-9][a-z0-9_-]*$/.test(name) ||
-      flags.some(x=>!["--ts","--crud","--master-detail","--bookshop","--samples","--agent","--translator","--hana","--postgres","--mtx","--cf"].includes(x)) ||
+      flags.some(x=>!["--agent-app","--ts","--crud","--master-detail","--bookshop","--samples","--agent","--translator","--hana","--postgres","--mtx","--cf"].includes(x)) ||
       ["crud","master-detail","bookshop"].filter(has).length > 1 ||
-      has("hana") && has("postgres")) throw Error("create <name> [--ts --bookshop|--crud|--master-detail --samples --agent --translator --hana|--postgres --mtx --cf]");
+      has("hana") && has("postgres")) throw Error("create <name> [--ts --agent-app|--bookshop|--crud|--master-detail --samples --agent --translator --hana|--postgres --mtx --cf]");
   fs.mkdirSync(name);
   const deps = {"@sap/cds":"^10","@cap-js/sqlite":"^3","@cap2ui5/cds-plugin":versions["cds-plugin"]};
   const dev = {};
@@ -137,7 +138,13 @@ function command([cmd,kind,arg]) {
   }
   if(!["doctor","check"].includes(cmd)) throw Error("Use create, add, upgrade, doctor or check");
   if(Number(process.versions.node.split(".")[0])<22) throw Error("Node 22+ required");
-  execFileSync("npm",["ls","@cap2ui5/cds-plugin","--depth=0"],{stdio:"inherit"});
+  const report = diagnose(pkg);
+  if (kind === "--json") console.log(JSON.stringify(report));
+  else {
+    console.log("Node",process.versions.node,report.installed);
+    for (const error of report.errors) console.error(error);
+  }
+  if (report.errors.length) return 1;
   if(cmd==="check") {
     if(fs.existsSync("tsconfig.json")) execFileSync("npx",["--no-install","tsc","--noEmit"],{stdio:"inherit"});
     if(fs.existsSync("srv/apps")) for(const file of fs.readdirSync("srv/apps").filter(x=>/\.[cm]?js$/.test(x)))
@@ -145,4 +152,45 @@ function command([cmd,kind,arg]) {
   }
   return 0;
 }
-module.exports={ create, command };
+// Inspect the application's dependency tree, including nested runtime copies.
+function diagnose(pkg, root=process.cwd()) {
+  const installed = {}, errors = [];
+  const deps = {...pkg.devDependencies,...pkg.dependencies};
+  const plugin = "@cap2ui5/cds-plugin";
+  function inspect(name, from=root) {
+    try {
+      const file=require.resolve(name+"/package.json",{paths:[from]});
+      const meta=load(file);
+      installed[name]=meta.version;
+      return {meta,dir:path.dirname(file)};
+    } catch {
+      errors.push("Missing "+name+". Run npm install and check your dependencies.");
+    }
+  }
+  const cap=inspect("@sap/cds");
+  if(cap && parseInt(cap.meta.version,10)<9) errors.push("Upgrade @sap/cds to 9 or later.");
+  const found=inspect(plugin);
+  if(found) {
+    const name="@abap2ui5/node-runtime";
+    const runtime=inspect(name,found.dir);
+    if(runtime && runtime.meta.version!==found.meta.dependencies[name])
+      errors.push("Reinstall "+plugin+" with its pinned runtime "+found.meta.dependencies[name]);
+    const semver=require("semver");
+    for(const key of ["agent","abap2js","samples"]) {
+      const id="@cap2ui5/"+key;
+      if(!deps[id] && !(key==="agent" && pkg.cds?.requires?.cap2ui5?.agent)) continue;
+      const extension=inspect(id);
+      const range=extension?.meta.peerDependencies?.[plugin];
+      if(range && !semver.satisfies(found.meta.version,range))
+        errors.push(id+" expects "+plugin+" "+range+". Install a compatible version of "+id+".");
+    }
+  }
+  if(!deps[plugin]) errors.push("Declare "+plugin+" in package.json.");
+  for(const key of ["queue_timeout","max_in_flight"]) {
+    const v=pkg.cds?.requires?.cap2ui5?.[key];
+    if(v!==undefined && (!Number.isSafeInteger(v)||v<0 || (key==="queue_timeout" && v>2147483647)))
+      errors.push("Check cds.requires.cap2ui5."+key+" in package.json.");
+  }
+  return {node:process.versions.node,installed,errors};
+}
+module.exports={ create, command, diagnose };

@@ -7,6 +7,9 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+- Check installed CAP, runtime and plugin peers with doctor --json. Add the agent-app starter.
+- Translate bounded integer series, integer sorting, optional indexed reads, a single boolean row update, string predicates, splitting and additional loops. Unsupported variants still report their source position.
+
 ## [0.11.0] - 2026-12-22
 
 - Translate DELETE itab WHERE on standard tables and preserve literal row defaults in VALUE. Add CRUD and master-detail starter options.

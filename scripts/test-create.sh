@@ -36,3 +36,10 @@ for template in crud master-detail; do
   ln -s "$tmp/books/node_modules" "$template/node_modules"
   books/node_modules/.bin/tsc -p "$template"
 done
+for template in hello agent-app; do
+  flags=("$template")
+  if [[ $template == agent-app ]]; then flags+=(--agent-app); fi
+  node_modules/.bin/create-cap2ui5 "${flags[@]}"
+  ln -s "$tmp/books/node_modules" "$template/node_modules"
+  (cd "$template" && node "$root/abap2js/bin/cap2ui5.js" doctor --json && node --check srv/apps/hello.js)
+done
