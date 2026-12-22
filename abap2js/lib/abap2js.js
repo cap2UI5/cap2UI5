@@ -2200,19 +2200,40 @@ class MethodGen {
     const lines = children(body, "ValueBodyLine");
     if (lines.length) {
       const rowType = type?.k === "table" ? type.row : undefined;
+      // A component specified before a row applies to all subsequent rows.
+      // Only duplicate literal expressions. Re-evaluating a call per row would change it.
+      const defaults = new Map();
+      const inherited = new Map();
+      for (const part of body.getChildren()) {
+        if (isToken(part)) continue;
+        if (kind(part) === "FieldAssignment") {
+          const value = text(part.findDirectExpression(E.Source));
+          if (!/^(?:\d+|`(?:[^`]|``)*`|'(?:[^']|'')*'|abap_true|abap_false)$/i.test(value))
+            this.fail("Only literal row defaults in VALUE are supported", part);
+          defaults.set(lc(text(part.findDirectExpression(E.FieldSub))), part);
+        } else if (kind(part) === "ValueBodyLine" && defaults.size) {
+          inherited.set(part, [...defaults.values()]);
+        }
+      }
       let out = "[";
       lines.forEach((line, idx) => {
         const lead = this.g.lead(line);
         const sep = idx ? "," : "";
-        out += `${sep}${lead || (idx ? " " : " ")}${this.valueLine(line, rowType, copy)}`;
+        out += `${sep}${lead || (idx ? " " : " ")}${this.valueLine(line, rowType, copy, inherited.get(line))}`;
       });
       return `${out} ]`;
     }
     return this.fieldsLiteral(children(body, "FieldAssignment"), type, copy);
   }
-  valueLine(line, rowType, copy) {
+  valueLine(line, rowType, copy, defaults = []) {
     const E = A().Expressions;
     const assigns = children(line, "FieldAssignment");
+    if (defaults.length) {
+      if (line.findDirectExpression(E.Source)) this.fail("Whole rows with VALUE defaults are not supported", line);
+      const named = new Set(assigns.map(a => lc(text(a.findDirectExpression(E.FieldSub)))));
+      const shared = defaults.filter(a => !named.has(lc(text(a.findDirectExpression(E.FieldSub)))));
+      return this.fieldsLiteral([...shared, ...assigns], rowType, copy);
+    }
     if (assigns.length) return this.fieldsLiteral(assigns, rowType, copy);
     const src = line.findDirectExpression(E.Source);
     if (src) return copy && rowType ? this.stored(rowType, src, this.source(src, rowType, copy), line) : this.source(src, rowType, copy);

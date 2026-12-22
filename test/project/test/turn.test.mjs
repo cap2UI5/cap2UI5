@@ -71,6 +71,25 @@ test("a full instance rejects before dispatch and accepts again after the slow r
   } finally { child.kill(); }
 });
 
+test("a queue deadline rejects without running the waiting request", async () => {
+  const { boot } = await import("./server.mjs");
+  const child = await boot("deadline", { env: {
+    CDS_REQUIRES_CAP2UI5: JSON.stringify({ queue_timeout: 100 }),
+    CDS_REQUIRES_DB_POOL_MAX: "1",
+  } });
+  try {
+    const app = "ZCL_JS_SLOW", user = "alice";
+    const first = await post(child.url, { app, user });
+    const slow = post(child.url, { app, user, id: first.json.S_FRONT.ID, event: "WAIT", model: { MS: 1200 } });
+    await logged(child, /main\( \) waits 1200 ms/);
+    const busy = await post(child.url, { app, user: "bob" });
+    assert.equal(busy.status, 503);
+    assert.equal(busy.headers.get("retry-after"), "1");
+    assert.equal((await slow).status, 200);
+    assert.equal((await post(child.url, { app, user: "bob" })).status, 200);
+  } finally { child.kill(); }
+});
+
 test("admission preserves FIFO and releases a database slot even after rollback", async () => {
   const { capacity } = require("@cap2ui5/cds-plugin/lib/capacity");
   const run = capacity(3);
