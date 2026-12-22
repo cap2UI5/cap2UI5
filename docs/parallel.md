@@ -85,3 +85,18 @@ runs with admission control completed without an error, 4,800 measured
 requests combined. The queue moves waiting outside the database pool.
 It still costs end-to-end latency. Choose `max_in_flight` from the measured
 latency budget and client timeout. The default does not bound the backlog.
+
+## Admission and observability
+
+Set `cds.requires.cap2ui5.max_in_flight` to cap active plus waiting work.
+Set `queue_timeout` in milliseconds to expire a waiter before cds.tx.
+Both default to zero (disabled). An expired admission returns HTTP 503 with
+Retry-After 1. This cannot cancel a running transaction. Size the two
+limits from the measured tail latency of your workload. For example start a
+load test with 32 in flight and 2000 ms maximum pool admission wait.
+
+Import [the Grafana example](./grafana.json) with a default Prometheus data
+source. Configure your application's OTel exporter for cumulative histograms
+and adjust unit suffixes to the collector in use. Queue wait counts admitted
+requests. Rejections include both limits. Compare runs at the same concurrency.
+Keep overlap gated on the upstream session contract and isolation tests.

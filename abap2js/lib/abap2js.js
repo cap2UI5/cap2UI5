@@ -1075,7 +1075,7 @@ class MethodGen {
             "not supported, declare it before the loop", s);
         }
       }
-      if (k === "Move") {
+      if (k === "Move" || k === "DeleteInternal") {
         const target = s.findDirectExpression(E.Target);
         if (target && !target.findDirectExpression(E.InlineData) && target.getChildren().length === 1) {
           this.reassigned.add(lc(text(target)));
@@ -1254,6 +1254,17 @@ class MethodGen {
       case "Return": return this.def.returning ? `return ${jsName(this.def.returning.name)};` : "return;";
       case "Exit": return "break;";
       case "Continue": return "continue;";
+      case "DeleteInternal": {
+        const E = A().Expressions;
+        const where = s.findDirectExpression(E.ComponentCond);
+        const target = s.findDirectExpression(E.Target);
+        if (!where || !target || s.getChildren().filter(isToken).map(text).join(" ").toLowerCase() !== "delete where .")
+          this.fail("Only DELETE itab WHERE is supported", s);
+        const t = this.target(target);
+        if (t.type?.k !== "table" || t.type.sorted || t.component) this.fail("DELETE requires a standard table", s);
+        const cond = this.componentCond(where, "_where_row", t.type.row);
+        return `${t.js} = ${t.js}.filter((_where_row) => !(${cond}));`;
+      }
       case "InsertInternal": case "Append": return this.insert(s);
       default:
         this.fail(`${k} is not supported yet`, s);

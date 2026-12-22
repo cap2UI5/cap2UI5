@@ -6,7 +6,8 @@ async function run(){
   if(!args.length){
     args.push(await rl.question("Project name (my-app) ") || "my-app");
     if((await rl.question("Use TypeScript? [Y/n] ")).toLowerCase()!=="n") args.push("--ts");
-    if((await rl.question("Bookshop starter? [y/N] ")).toLowerCase()==="y") args.push("--bookshop");
+    const template=(await rl.question("Starter (hello, crud, master-detail, bookshop) [hello] ")).trim();
+    if(template && template!=="hello") args.push("--"+template);
     const db=await rl.question("Production database (sqlite, postgres, hana) [sqlite] ");
     if(db && db!=="sqlite") args.push("--"+db);
     const features=await rl.question("Features, separated by spaces (samples agent translator mtx cf) ");

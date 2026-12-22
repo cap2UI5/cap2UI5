@@ -24,11 +24,47 @@ defineScreen("${name.toUpperCase()}", {
 `;
 }
 
+function collection(editable) {
+  return `import { defineScreen } from "@cap2ui5/cds-plugin";
+defineScreen("HELLO", {
+  state: () => ({ records: [{ id: 1, title: "Berlin" }, { id: 2, title: "London" }], next: 3, selected: 1, title: "Berlin" }),
+  view: ({ client }) => \`<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">
+    <Page title="Cities"><VBox class="sapUiSmallMargin">
+      <List items="\${client._bind('records')}">
+        <StandardListItem title="{TITLE}" type="Navigation" press="\${client._event({val:"OPEN",arg:"\${ID}"})}"/>
+      </List>
+      <Title text="\${client._bind('title')}"/>
+${editable ? `      <Input value="\${client._bind('title')}"/>
+      <Button text="New" press="\${client._event('NEW')}"/>
+      <Button text="Save" press="\${client._event('SAVE')}"/>
+      <Button text="Delete" press="\${client._event('DELETE')}"/>
+` : ""}    </VBox></Page></mvc:View>\`,
+  events: {
+    OPEN({state,client}) {
+      const row = state.records.find(r => r.id === Number(client.get_event_arg()));
+      if (row) { state.selected = row.id; state.title = row.title; }
+    },
+${editable ? `    NEW({state}) { state.selected = 0; state.title = ""; },
+    SAVE({state}) {
+      if (!state.title.trim()) return;
+      if (!state.selected) state.selected = state.next++;
+      state.records = [...state.records.filter(r => r.id !== state.selected), { id:state.selected, title:state.title }];
+    },
+    DELETE({state}) {
+      state.records = state.records.filter(r => r.id !== state.selected);
+      state.selected = 0; state.title = "";
+    }
+` : ""}  }
+});
+`;
+}
+
 function create([name,...flags]) {
   const has = flag => flags.includes("--"+flag);
   if (!name || !/^[a-z0-9][a-z0-9_-]*$/.test(name) ||
-      flags.some(x=>!["--ts","--bookshop","--samples","--agent","--translator","--hana","--postgres","--mtx","--cf"].includes(x)) ||
-      has("hana") && has("postgres")) throw Error("create <name> [--ts --bookshop --samples --agent --translator --hana|--postgres --mtx --cf]");
+      flags.some(x=>!["--ts","--crud","--master-detail","--bookshop","--samples","--agent","--translator","--hana","--postgres","--mtx","--cf"].includes(x)) ||
+      ["crud","master-detail","bookshop"].filter(has).length > 1 ||
+      has("hana") && has("postgres")) throw Error("create <name> [--ts --bookshop|--crud|--master-detail --samples --agent --translator --hana|--postgres --mtx --cf]");
   fs.mkdirSync(name);
   const deps = {"@sap/cds":"^10","@cap-js/sqlite":"^3","@cap2ui5/cds-plugin":versions["cds-plugin"]};
   const dev = {};
@@ -63,7 +99,7 @@ function create([name,...flags]) {
   save(out("package.json"),{name,private:true,type:"module",scripts,dependencies:deps,devDependencies:dev,cds:{requires}});
   fs.mkdirSync(out("srv/apps"),{recursive:true});
   if (has("ts")) fs.mkdirSync(out("src"));
-  fs.writeFileSync(out(has("ts")?"src/hello.ts":"srv/apps/hello.js"),app("HELLO",has("bookshop"),true));
+  fs.writeFileSync(out(has("ts")?"src/hello.ts":"srv/apps/hello.js"),has("crud") || has("master-detail") ? collection(has("crud")) : app("HELLO",has("bookshop"),true));
   fs.writeFileSync(out(".gitignore"),"node_modules/\n*.sqlite*\n.env\n.cdsrc-private.json\n");
   console.log("cd "+name+" && npm install && npm start\nhttp://localhost:4004/rest/root/z2ui5?app_start=HELLO");
   return 0;

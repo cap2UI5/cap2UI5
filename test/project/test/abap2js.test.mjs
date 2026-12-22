@@ -168,6 +168,9 @@ test("a translation behaves as the ABAP: the answers are what the transpiled ABA
     "    TYPES: BEGIN OF ty_s_node, name TYPE string, items TYPE ty_t_items, END OF ty_s_node.\n" +
     "    TYPES ty_t_nodes TYPE STANDARD TABLE OF ty_s_node WITH EMPTY KEY.";
   const cases = [
+    [rows, "    DATA t TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY.\n    t = VALUE #( ( id = 1 ) ( id = 2 ) ( id = 3 ) ).\n" +
+      "    DELETE t WHERE id = 1 OR id = 3.\n    DATA(n) = 0.\n    LOOP AT t INTO DATA(r).\n      n = n + r-id.\n    ENDLOOP.\n" +
+      "    client->message_box_display( |{ n }| ).", "2"],
     // NOT stands in front of the comparison it negates
     ["", "    DATA(a) = `5`.\n    IF NOT a = `5`.\n      client->message_box_display( `NOT lost` ).\n    ELSE.\n" +
       "      client->message_box_display( `else` ).\n    ENDIF.", "else"],
