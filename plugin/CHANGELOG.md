@@ -8,6 +8,8 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
 - Optional queue_timeout in milliseconds rejects expired waiters before opening a transaction.
 
 ## [0.10.0] - 2026-12-21

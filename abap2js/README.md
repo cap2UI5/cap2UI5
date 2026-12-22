@@ -3,7 +3,7 @@
 [![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@cap2ui5/abap2js)](https://cap2ui5.github.io/docs/guide/versions)
 
-**Stable 0.10.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
+**Stable 0.11.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
 for the plugin, optional translator and agent. [Try the playground](https://cap2ui5.github.io/samples/).
 
 

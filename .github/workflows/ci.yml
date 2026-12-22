@@ -147,7 +147,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:types
       - if: matrix.browser
-        run: bash scripts/test-create.sh
+        run: bash scripts/test-create.sh --candidate
       # the agent endpoint's vendored snapshot code against abap2UI5/mcp-server
       # at the commit it records (agent/lib/vendor/source.json, ADR-009)
       - run: npm run agent-vendor:check

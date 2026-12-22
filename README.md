@@ -3,7 +3,7 @@
 [![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://cap2ui5.github.io/docs/guide/versions)
 
-**Stable 0.10.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
+**Stable 0.11.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
 for the plugin, optional translator and agent. [Try the playground](https://cap2ui5.github.io/samples/).
 
 
@@ -277,13 +277,11 @@ A missing first publication blocks automatic GitHub release notes.
 
 ### Development tools
 
-[Try the creator from source](create/README.md). The new CLI commands and
-typed control builder ship in 0.10.0. The stable packages remain usable
-with the generated starter. Configure an OpenTelemetry SDK before loading CAP
+[Try the creator from source](create/README.md). The CLI includes CRUD and master-detail starters. Use samples 0.5.3 with plugin 0.11.x. Configure an OpenTelemetry SDK before loading CAP
 to export `cap2ui5.*` metrics. Queue wait covers admission to the plugin only.
 
 For a coordinated release run `node scripts/prepare-release.mjs X.Y.Z YYYY-MM-DD`
 to list changes, then append `--write` and review all three changelogs and
-peer ranges. Update starter pins after publication. The scheduled channel job
+peer ranges. Update starter pins in the release PR. The scheduled channel job
 checks npm, the published ZIP, the homepage, stack and stable guide.
 `node scripts/consumer-test.mjs --published` exercises all 76 published samples.
