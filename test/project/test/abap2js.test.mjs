@@ -533,6 +533,51 @@ ENDCLASS.
     return null;
   };
 
+  const records = translate(`    TYPES: BEGIN OF ty_row, n TYPE i, checked TYPE abap_bool, END OF ty_row.
+    DATA rows TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+    DATA flag TYPE abap_bool.`, `    rows = VALUE #( FOR i = 1 UNTIL i > 3 ( n = i ) ).
+    SORT rows BY n DESCENDING.
+    flag = abap_true.
+    LOOP AT rows REFERENCE INTO DATA(lr).
+      lr->checked = flag.
+    ENDLOOP.
+    LOOP AT rows TRANSPORTING NO FIELDS WHERE checked = abap_true.
+      mv = 'yes'.
+    ENDLOOP.
+    INSERT VALUE #( n = 4 ) INTO rows INDEX 1.
+    DATA(first) = VALUE #( rows[ 1 ] OPTIONAL ).
+    IF first IS NOT INITIAL.
+      mv = |{ first-n }|.
+    ENDIF.`);
+  assert.match(records,/Array.from/);
+  assert.match(records,/sort\(.*b.n - a.n/);
+  assert.match(records,/map\(.*checked:/);
+  assert.match(records,/filter\(/);
+  assert.match(records,/this.rows = \[.*\.\.\.this.rows/);
+  assert.match(records,/rows\[0\] .*\?\?/);
+  const keys = translate("",`    DATA(item) = VALUE #( mt[ 1 ] OPTIONAL ).
+    IF NOT line_exists( mt[ a = item-a ] ).
+      mv = translate( val = mv from = \`?!\` to = \`\` ).
+    ENDIF.
+    IF contains( val = mv sub = \`key\` ).
+      SPLIT mv AT cl_abap_char_utilities=>newline INTO TABLE DATA(lines_out).
+      DELETE lines_out WHERE table_line IS INITIAL.
+    ENDIF.
+    LOOP AT mt INTO DATA(row).
+      mv = |{ sy-tabix }|.
+    ENDLOOP.
+    LOOP AT VALUE string_table( ( \`abc\` ) ) INTO DATA(entry).
+      mv = entry.
+    ENDLOOP.`);
+  for(const pattern of [/\.some\(/,/\.includes\(/,/\.split\(/,/\.entries\(/,/for .*entry of/]) assert.match(keys,pattern);
+  assert.match(refused("", "    SORT mt BY a."),/integer/);
+  assert.match(refused("", "    mv = |{ sy-tabix }|."),/sy-/);
+  assert.match(refused("", "    DATA(x) = VALUE #( mt[ a = 'x' ] OPTIONAL )."),/OPTIONAL/);
+  const indexed = translate("", "    DO 3 TIMES. mv = |{ sy-index }|. ENDDO.");
+  assert.match(indexed, /mv = .*sy_index/);
+  assert.match(refused("", "    mv = |{ sy-index }|."), /sy-/);
+  assert.match(refused("", "    WHILE mv IS INITIAL. mv = |{ sy-index }|. ENDWHILE."), /sy-/);
+
   // a TYPE p local keeps its decimals - 0.1 + 0.2 is 0.3, not 0.30000000000000004
   const packed = translate("", `    DATA lv TYPE p LENGTH 8 DECIMALS 2.
     DATA lw TYPE p LENGTH 8 DECIMALS 2.

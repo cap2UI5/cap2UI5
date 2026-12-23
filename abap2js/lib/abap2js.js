@@ -1100,6 +1100,8 @@ class MethodGen {
     const g = this.g;
     let lastRow = this.impl.start.getLastToken().getRow();
     const cases = [];                  // open CASEs: { bodyCol, hasBody, whenLine, loops }
+    this.indexLoops = [];
+    this.tableLoops = [];
     let loops = 0;                     // open DO / LOOP / WHILE
     const push = (line) => out.push(line);
     // abaplint lists a comment that stands INSIDE a statement - between the
@@ -1112,7 +1114,9 @@ class MethodGen {
       const r = s.getFirstToken().getRow();
       return next && next.getFirstToken().getRow() < r && r < next.getLastToken().getRow();
     }));
+    const consumed = new Set();
     for (const s of statements) {
+      if (consumed.has(s)) continue;
       const k = kind(s);
       const tok = s.getFirstToken();
       const row = tok.getRow();
@@ -1160,7 +1164,8 @@ class MethodGen {
       }
       if (k === "Continue" && !loops) this.fail("CONTINUE outside a loop is not supported", s);
       // EXIT outside a loop leaves the method, as RETURN does
-      const js = k === "Exit" && !loops ? this.statement(s, "Return") : this.statement(s);
+      const update = k === "Loop" && this.updateRows(s,statements,consumed);
+      const js = update || (k === "Exit" && !loops ? this.statement(s, "Return") : this.statement(s));
       const lines = js.split("\n");
       push(" ".repeat(col) + lines[0]);
       out.push(...lines.slice(1));
@@ -1175,7 +1180,10 @@ class MethodGen {
       else if (k === "EndCase") { cases.pop(); mark(cases.at(-1)); }
       else if (k === "When") Object.assign(cases.at(-1), { whenLine: out.length - 1, whenEnd: out.at(-1).length });
       else if (k !== "WhenOthers") mark(cases.at(-1));
-      if (["Do", "Loop", "While"].includes(k)) loops++;
+      if (k === "EndLoop") this.tableLoops.pop();
+      if (k === "Do" || k === "While") this.indexLoops.push(k);
+      if (k === "EndDo" || k === "EndWhile") this.indexLoops.pop();
+      if (!update && ["Do", "Loop", "While"].includes(k)) loops++;
       if (["EndDo", "EndLoop", "EndWhile"].includes(k)) loops--;
       lastRow = s.getLastToken().getRow();
       // comments inside the statement that no line break carried
@@ -1250,10 +1258,30 @@ class MethodGen {
         return `for (let sy_index = 1, sy_times = ${count}; sy_index <= sy_times; sy_index++) {`;
       }
       case "While": return `while (${this.cond(s.findDirectExpression(E.Cond))}) {`;
+      case "Sort": {
+        const match = /^sort (\w+) by (\w+)(?: (ascending|descending))?\s*\.$/i.exec(text(s));
+        if (!match) this.fail("Use SORT table BY integer_component [ASCENDING|DESCENDING]", s);
+        const t = this.ident(match[1], s, true);
+        const f = t.type?.row?.fields?.find(x => lc(x.name) === lc(match[2]));
+        if (t.type?.sorted || f?.type.k !== "int") this.fail("SORT needs a standard table and an integer component", s);
+        const [a,b] = lc(match[3] || "") === "descending" ? ["b","a"] : ["a","b"];
+        const sort = `sort((a, b) => ${a}.${f.name} - ${b}.${f.name})`;
+        return t.attribute ? `${t.js} = [...${t.js}].${sort};` : `${t.js}.${sort};`;
+      }
       case "Loop": return this.loop(s);
       case "Return": return this.def.returning ? `return ${jsName(this.def.returning.name)};` : "return;";
       case "Exit": return "break;";
       case "Continue": return "continue;";
+      case "Split": {
+        const match = /^split (\w+) at cl_abap_char_utilities=>(newline|horizontal_tab) into table data\((\w+)\)\s*\.$/i.exec(text(s));
+        if (!match) this.fail("SPLIT needs a string, newline or horizontal_tab and INTO TABLE DATA(result)", s);
+        const source = this.ident(match[1],s);
+        const name = lc(match[3]), js = jsName(name);
+        if (source.type?.k !== "string" || this.hoisted.has(name)) this.fail("SPLIT needs a string and inline target",s);
+        this.locals.set(name,{name,js,type:{k:"table",row:{k:"string"}}});
+        const sep = lc(match[2]) === "newline" ? "\n" : "\t";
+        return `let ${js} = ${source.js}.split(${JSON.stringify(sep)}); if (${js}.at(-1) === "") ${js}.pop();`;
+      }
       case "DeleteInternal": {
         const E = A().Expressions;
         const where = s.findDirectExpression(E.ComponentCond);
@@ -1483,9 +1511,25 @@ class MethodGen {
     return { js: `this.${a.name}`, type: a.type, attribute: a };
   }
 
+  updateRows(s,statements,consumed) {
+    const m=/^loop at (\w+) reference into data\((\w+)\)\s*\.$/i.exec(text(s));
+    if (!m || this.hoisted.has(lc(m[2]))) return;
+    const i=statements.indexOf(s);
+    const move=statements[i+1],end=statements[i+2];
+    if (!end || kind(end)!=="EndLoop" || kind(move)!=="Move") return;
+    const set=/^(\w+)->(\w+) = (\w+)\s*\.$/i.exec(text(move));
+    if (!set || lc(set[1])!==lc(m[2])) return;
+    const t=this.ident(m[1],s,true), v=this.ident(set[3],move);
+    const f=t.type?.row?.fields?.find(x=>lc(x.name)===lc(set[2]));
+    if (!t.attribute || t.type.sorted || f?.type.k!=="bool" || v.type.k!=="bool" || v.js==="_item") return;
+    consumed.add(move);consumed.add(end);
+    return `${t.js} = ${t.js}.map(_item => ({ ..._item, ${f.name}: ${v.js} }));`;
+  }
+
   loop(s) {
     const E = A().Expressions;
-    const target = s.findDirectExpression(E.LoopTarget);
+    const intoClause = s.findDirectExpression(E.LoopTarget);
+    const target = intoClause && /^transporting no fields$/i.test(text(intoClause)) ? null : intoClause;
     if (target && (hasWord(target, "assigning") || hasWord(target, "reference") || target.findFirstExpression(E.FSTarget))) {
       this.fail("LOOP AT ... ASSIGNING / REFERENCE INTO writes through the row - not supported yet", s);
     }
@@ -1495,8 +1539,8 @@ class MethodGen {
     const inner = src?.findDirectExpression(E.SimpleSource2) ?? src;
     const operand = inner?.getChildren().find((c) => !isToken(c));
     if (!operand) this.fail("this LOOP AT is not supported yet", s);
-    let tab = this.operand(operand);
-    let tabType = { k: "unknown" };
+    let tab = kind(operand) === "Source" ? this.source(operand) : this.operand(operand);
+    let tabType = kind(operand) === "Source" ? this.typeOfSource(operand) : { k: "unknown" };
     let fromAttribute = false;
     if (kind(operand) === "FieldChain") {
       const used = new Set(this.g.used);
@@ -1507,6 +1551,11 @@ class MethodGen {
       }
     }
     const where = s.findDirectExpression(E.ComponentCond);
+    // Only expose the one-based index inside an unfiltered loop before
+    // another statement can overwrite ABAP's system field.
+    const first = this.impl.body.slice(this.impl.body.indexOf(s)+1).find(x=>kind(x)!=="Comment");
+    const indexed = !where && first && kind(first)==="Move" && /sy-tabix/i.test(text(first));
+    this.tableLoops.push(indexed ? first : null);
     let variable = "_row";
     let decl = "const";
     if (target) {
@@ -1537,6 +1586,10 @@ class MethodGen {
       const own = new RegExp(`(^|[^\\w$.])${variable.replace(/\$/g, "\\$")}(?![\\w$])`).test(cond);
       filter = own ? `.filter((_where_row) => ${cond})` : `.filter((${variable}) => ${cond.replace(/_where_row/g, variable)})`;
     }
+    if (indexed) {
+      if (!decl || !target || tabType.k!=="table") this.fail("SY-TABIX requires a standard table and an inline loop target",s);
+      return `for (${decl} [_tabix, ${variable}] of ${tab}.entries()) {`;
+    }
     return `for (${decl ? `${decl} ` : ""}${variable} of ${tab}${filter}) {`;
   }
 
@@ -1555,6 +1608,7 @@ class MethodGen {
         const chain = c.findDirectExpression(E.ComponentChainSimple);
         const comp = lc(text(chain));
         const op = c.findDirectExpression(E.CompareOperator);
+        if (!op && rowType?.k === "string" && /^table_line is initial$/i.test(text(c))) return `${row} === ""`;
         if (!op) this.fail("this WHERE condition is not supported yet", c);
         // table_line is the row itself, in a table of scalars
         const left = comp === "table_line" ? row : `${row}.${comp.replace(/-/g, ".")}`;
@@ -1576,7 +1630,8 @@ class MethodGen {
 
   insert(s) {
     const E = A().Expressions;
-    if (["index", "assigning", "reference", "sorted"].some((w) => hasWord(s, w))) this.fail(`${kind(s)} ... INDEX / ASSIGNING / SORTED BY is not supported yet`, s);
+    const prepend = kind(s) === "InsertInternal" && / INTO \w+ INDEX 1\s*\.$/i.test(text(s));
+    if ((!prepend && hasWord(s,"index")) || ["assigning", "reference", "sorted"].some((w) => hasWord(s, w))) this.fail(`${kind(s)} ... INDEX / ASSIGNING / SORTED BY is not supported yet`, s);
     const targetNode = s.findDirectExpression(E.Target) ?? s.findDirectExpression(E.SimpleTarget);
     const sources = s.findDirectExpression(E.Source) ?? s.findDirectExpression(E.SimpleSource4);
     const lines = hasWord(s, "lines");
@@ -1586,7 +1641,7 @@ class MethodGen {
       this.fail(`${kind(s) === "Append" ? "APPEND" : "INSERT"} LINES OF … FROM / TO is not supported yet`, s);
     }
     // INSERT wa INTO itab - without TABLE - inserts before the current LOOP row in ABAP, not at the end
-    if (kind(s) !== "Append" && words.includes("into") && !words.includes("table")) {
+    if (!prepend && kind(s) !== "Append" && words.includes("into") && !words.includes("table")) {
       this.fail("INSERT … INTO itab without TABLE is not supported - it inserts before the row a LOOP is on; " +
         "use INSERT … INTO TABLE or APPEND", s);
     }
@@ -1599,6 +1654,10 @@ class MethodGen {
     // a row of scalars takes the value as ABAP's MOVE converts it: APPEND lv TO a string_table appends text
     if (sources && !lines && SCALAR.has(t.type?.row?.k)) v = this.stored(t.type.row, sources, v, s);
     if (t.component) this.fail("an INSERT into a component of an attribute is not supported yet", s);
+    if (prepend) {
+      if (lines || t.type?.k !== "table") this.fail("INSERT INDEX 1 requires a single row and standard table", s);
+      return t.attribute ? `${t.js} = [${v}, ...${t.js}];` : `${t.js}.unshift(${v});`;
+    }
     if (t.js.startsWith("this.")) return `${t.js} = [...${t.js}, ${lines ? "..." : ""}${v}];`;
     return `${t.js}.push(${lines ? "..." : ""}${v});`;
   }
@@ -1828,6 +1887,12 @@ class MethodGen {
   }
 
   fieldChain(n) {
+    const first = this.tableLoops?.at(-1);
+    if (lc(text(n)) === "sy-tabix" && first?.findAllExpressions(A().Expressions.FieldChain).includes(n))
+      return { js: "(_tabix + 1)", type: {k:"int"} };
+    if (lc(text(n)) === "sy-index" && this.indexLoops?.at(-1) === "Do") {
+      return { js: "sy_index", type: { k: "int" } };
+    }
     const parts = n.getChildren();
     let i = 0;
     let base;
@@ -2137,6 +2202,25 @@ class MethodGen {
       if (extra.length) this.fail(`${name}( ${extra.join(", ")} = … ) is not supported yet`, call);
     };
     switch (name) {
+      case "line_exists": {
+        const match = single && /^(\w+)\s*\[\s*(\w+) = (\w+)-(\w+)\s*\]$/i.exec(text(single));
+        if (!match) this.fail("LINE_EXISTS needs a single string key and structure component",call);
+        const t=this.ident(match[1],call), src=this.ident(match[3],call);
+        const key=t.type?.row?.fields?.find(f=>lc(f.name)===lc(match[2]));
+        const field=src.type?.fields?.find(f=>lc(f.name)===lc(match[4]));
+        if (key?.type.k!=="string" || field?.type.k!=="string") this.fail("LINE_EXISTS requires string fields",call);
+        return `((value) => ${t.js}.some(row => row.${key.name} === value))(${src.js}.${field.name})`;
+      }
+      case "contains": {
+        only("val","sub");
+        if (!val || !named.sub || !/^`[^`]+`$/.test(text(named.sub))) this.fail("CONTAINS requires a nonempty literal substring",call);
+        return `${sv()}.includes(${str(named.sub)})`;
+      }
+      case "translate": {
+        only("val","from","to");
+        if (!val || !named.from || !named.to) this.fail("TRANSLATE needs val, from and to",call);
+        return `((s, f, t) => s.split("").map(c => f.includes(c) ? t.charAt(f.indexOf(c)) : c).join(""))(${str(val)}, ${str(named.from)}, ${str(named.to)})`;
+      }
       case "lines": return `${v()}.length`;
       case "strlen": return `${sv()}.length`;
       // numofchar( ) counts no trailing blanks, in a string either
@@ -2190,6 +2274,28 @@ class MethodGen {
       if (type?.k === "table") return "[]";
       if (type?.k && type.k !== "unknown") return this.g.initial(type, "plain", node);
       this.fail("VALUE #( ) of a type this translation cannot see", node);
+    }
+    // A literal index can miss without suppressing errors in other expressions.
+    const optional = /^(\w+)\s*\[\s*([1-9]\d*)\s*\] OPTIONAL$/i.exec(text(body));
+    if (optional && text(typeNode) === "#") {
+      const t = this.ident(optional[1], body);
+      const row = t.type?.row;
+      if (t.type?.k !== "table" || !row || t.type.sorted) this.fail("OPTIONAL requires a known standard table", body);
+      const access = `${t.js}[${Number(optional[2])-1}]`;
+      const value = `(${access} ?? ${this.g.initial(row, "plain", body)})`;
+      const expr = this.g.copyExpr(value, row);
+      if (!expr) this.fail("Unsupported OPTIONAL row type", body);
+      return expr;
+    }
+    const series = /^for (\w+) = 1 until \1 > ([1-9]\d{0,4})$/i.exec(text(body.findDirectExpression(E.For) ?? body));
+    if (series && type?.k === "table" && body.getChildren().length === 2 && children(body,"ValueBodyLine").length === 1) {
+      const key = lc(series[1]);
+      if (this.locals.has(key)) this.fail("FOR needs a new variable",body);
+      this.locals.set(key,{name:key, js:jsName(key), type:{k:"int"}});
+      try {
+        const row = this.valueLine(children(body,"ValueBodyLine")[0], type.row, copy);
+        return `Array.from({ length: ${series[2]} }, (_, _offset) => { const ${jsName(key)} = _offset + 1; return ${row}; })`;
+      } finally { this.locals.delete(key); }
     }
     for (const c of body.getChildren()) {
       if (isToken(c) && ["base", "for", "let", "default", "optional"].includes(lc(text(c)))) {
@@ -2521,6 +2627,10 @@ class MethodGen {
       case "int": case "float": case "packed": return `${w} ${not ? "!==" : "==="} 0`;
       case "bool": return `${w} ${not ? "!==" : "==="} false`;
       case "table": return `${w}.length ${not ? "!==" : "==="} 0`;
+      case "struct": {
+        const checks = type.fields.map(f=>this.initialTest("_value."+f.name, f.type, false, node));
+        return `${not ? "!" : ""}((_value) => ${checks.join(" && ") || "true"})(${js})`;
+      }
       default: this.fail(`IS INITIAL of a ${type.k === "unknown" ? "value whose type this translation cannot see" : type.k}`, node);
     }
   }
@@ -2544,6 +2654,9 @@ class MethodGen {
       if (w === "xsdbool" || w === "boolc") return { k: "bool" };
       if (w === "conv" || w === "value") {
         const t = node.findDirectExpression(E.TypeNameOrInfer);
+        const body = node.findDirectExpression(E.ValueBody);
+        const row = body && /^(\w+)\s*\[\s*[1-9]\d*\s*\] OPTIONAL$/i.exec(text(body));
+        if (row && t && text(t) === "#") return this.ident(row[1],body).type?.row ?? { k:"unknown" };
         return t && text(t) !== "#" ? resolveType(this.m, text(t), t.getFirstToken()) : { k: "unknown" };
       }
       if (w === "cond" || w === "switch") {
@@ -2623,6 +2736,7 @@ class MethodGen {
       const name = lc(text(p0.findDirectExpression(E.MethodName)));
       const def = this.m.methods.get(name);
       if (def) type = def.returning?.type ?? { k: "unknown" };
+      else if (name === "contains" || name === "line_exists") type = { k:"bool" };
       else type = ["lines", "strlen", "numofchar", "find"].includes(name) ? { k: "int" } : { k: "string" };
     } else if (kind(p0) === "FieldChain") {
       try { type = this.fieldChainType(p0); } catch { type = { k: "unknown" }; }

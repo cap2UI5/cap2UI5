@@ -12,7 +12,7 @@ npm install ./create-cap2ui5-*.tgz
 node_modules/.bin/create-cap2ui5 books --ts --bookshop --samples --translator --agent
 (
   cd books
-  export NODE_PATH="$PWD/node_modules"
+  export NODE_PATH="$PWD/node_modules:$tmp/node_modules"
   if [[ ${1:-} == --candidate ]]; then
     # Neither the new packages nor the matching samples need to be on npm yet.
     node -e '
@@ -36,3 +36,11 @@ for template in crud master-detail; do
   ln -s "$tmp/books/node_modules" "$template/node_modules"
   books/node_modules/.bin/tsc -p "$template"
 done
+for template in hello agent-app; do
+  flags=("$template")
+  if [[ $template == agent-app ]]; then flags+=(--agent-app); fi
+  node_modules/.bin/create-cap2ui5 "${flags[@]}"
+  ln -s "$tmp/books/node_modules" "$template/node_modules"
+  (cd "$template" && NODE_PATH="$PWD/node_modules:$tmp/node_modules" node "$root/abap2js/bin/cap2ui5.js" doctor --json && node --check srv/apps/hello.js)
+done
+node "$root/scripts/verify-starters.mjs"

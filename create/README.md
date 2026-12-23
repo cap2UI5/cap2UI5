@@ -16,3 +16,9 @@ First publication requires an authorized maintainer to check availability
 of the npm name and run `npm publish --access public` in create. Configure
 npm trusted publishing for cap2UI5/cap2UI5 and create.yml, then use a
 matching create-cap2ui5@VERSION tag on subsequent reviewed commits.
+
+Choose agent-app for a bookshop with MCP enabled. Include the translator
+for the CLI. After installing dependencies run
+`npx --no-install cap2ui5 doctor --json` with the development CLI to check
+CAP, the runtime pin, queue settings and extension peer compatibility.
+Keep agent access local until authentication and roles are configured.

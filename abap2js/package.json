@@ -41,6 +41,7 @@
     "@cap2ui5/cds-plugin": "^0.11.0"
   },
   "dependencies": {
+    "semver": "^7.7.3",
     "@abaplint/core": "^2.120.60"
   }
 }

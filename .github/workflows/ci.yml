@@ -231,9 +231,15 @@ jobs:
       - name: Compare one and four processes on the same PostgreSQL drafts
         run: |
           set -o pipefail
+          export LOAD_REPORT="$GITHUB_WORKSPACE/load.ndjson"
           for instances in 1 4; do
             npm run bench:load -- "$instances" 2 20 | tee -a "$GITHUB_STEP_SUMMARY"
           done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: postgres-load
+          path: load.ndjson
+          if-no-files-found: error
 
   # abap2UI5/protocol's backend conformance suite against THIS checkout: the
   # protocol's own runner (scripts/run-conformance.mjs there) starts its

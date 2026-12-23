@@ -6,6 +6,7 @@
   "bin": {"create-cap2ui5":"index.cjs"},
   "engines":{"node":">=22"},
   "files":["index.cjs","project.js","LICENSE"],
+  "dependencies":{"semver":"^7.7.3"},
   "scripts":{"prepack":"node prepare.cjs"},
   "repository":{"type":"git","url":"git+https://github.com/cap2UI5/cap2UI5.git","directory":"create"}
 }

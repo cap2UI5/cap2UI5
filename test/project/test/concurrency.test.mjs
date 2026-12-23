@@ -29,3 +29,18 @@ test("three users' roundtrips interleaved in one process each get their own answ
     });
   }
 });
+
+test("admission recovers capacity when the active database operation rejects",async()=>{
+  const {capacity}=await import("../../../plugin/lib/capacity.js");
+  const run=capacity(2,1000);
+  let reject;
+  const failed=run(()=>new Promise((resolve,fail)=>{reject=fail;}));
+  const order=[];
+  const waiting=[1,2,3].map(id=>run(()=>order.push(id)));
+  assert.deepEqual(order,[]);
+  reject(Error("database disconnected"));
+  await assert.rejects(failed,/database disconnected/);
+  await Promise.all(waiting);
+  assert.deepEqual(order,[1,2,3]);
+  assert.equal(await run(()=>42),42);
+});
