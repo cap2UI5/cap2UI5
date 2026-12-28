@@ -1,8 +1,9 @@
 # List & Detail
 
 A table filled from your own CDS entity, and a row that can be written back.
-This example uses `defineApp`. For a version with `defineScreen` and server-side
-paging, see the [bookshop](https://github.com/cap2UI5/cap2UI5/blob/v0.11.0/examples/bookshop/srv/apps/books.js).
+For the same list with a search term and server-side paging — one page per
+query, read through the service — see
+[`examples/bookshop/srv/apps/books.js`](https://github.com/cap2UI5/cap2UI5/blob/main/examples/bookshop/srv/apps/books.js).
 
 ```js
 // srv/apps/books.js

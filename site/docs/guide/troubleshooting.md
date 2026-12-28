@@ -203,15 +203,18 @@ defineApp ZCL_X: main( ) did not finish within 60000 ms (cds.requires.cap2ui5.ti
 ```
 
 An app's **async** `main( )` took longer than `cds.requires.cap2ui5.timeout`,
-a minute unless set. Roundtrips run one at a time per process, so the plugin
-gives that one up rather than let it hold everybody else.
+a minute unless set. The plugin gives that roundtrip up rather than let it
+wait without end — up to 0.11.0 it held every other roundtrip of the process
+meanwhile, from 0.12.0 on (**not released yet**) it holds a database
+connection and its own user.
 
 - **Find what it awaited.** A query without a `where`, a remote service that
   did not answer. The app named in the log line is where to look.
 - **The roundtrip's draft was not written.** The tab still holds the previous
   state; the click can simply be repeated once the cause is gone.
 - **It legitimately takes that long.** Raise `timeout`, or set it to `0` for
-  no limit — and know that everybody on that instance waits behind it.
+  no limit — and know that up to 0.11.0, and on SQLite in every version,
+  everybody on that instance waits behind it.
 - **If the 504 has another body**, it is not the plugin's: a proxy or the
   approuter in front gave up first.
 

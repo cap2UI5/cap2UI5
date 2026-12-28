@@ -135,10 +135,8 @@ Every method of the interface is there under its name - `nav.test.mjs` holds
 the client to the interface, so none is missing and none is invented. The
 constants are read from the runtime, and so is which of them there are:
 abap2UI5's page transitions - `cs_transition`, and `view_display( )`'s
-`transition` and `transition_back` - come with abap2UI5 1.146.0, so the
-runtime this version pins (1.152.0) has them; on an older runtime (1.145.0,
-by an `overrides`) a call that sets one is refused, naming the runtime,
-rather than dropped unseen:
+`transition` and `transition_back` - come with abap2UI5 1.146.0, so every
+runtime this version runs on has them:
 
 ```js
 client.view_display({ val: view.stringify(), transition: client.cs_transition.slide });
@@ -149,14 +147,12 @@ interface of the hosted runtime has. abap2UI5 1.151.0 added
 `check_on_nav_back( )`, `get_nav_tag( )`, `check_nav_pending( )`,
 `get_start_param( )`, `timer_set( )` and `timer_stop( )`, and took
 `window_get_row( )`, `_bind_edit( )` and the obsolete `*_model_update( )`
-away; 1.152.0, which this version pins, took `_event_client( )` away -
-`follow_up_action( )` in a view attribute is the same handler. So the client
-has the six and lacks the others, as an ABAP app on 1.152.0 does.
+away; 1.152.0 took `_event_client( )` away - `follow_up_action( )` in a view
+attribute is the same handler. So the client has the six and lacks the
+others, as an ABAP app on that release does.
 
 **`window_bind_tab( )` is not there.** abap2UI5 removed the windowed table
-after 1.152.0, and the client does not offer it any more - on the pinned
-1.152.0 either, whose interface still declares it; that one name is the
-exception `nav.test.mjs` carries until the pin moves. A large result is
+after 1.152.0, and the client does not offer it. A large result is
 paged by the app: bind the rows the screen shows with `_bind( )` and read the
 next page on an ordinary event.
 
@@ -435,16 +431,13 @@ waiting. Neither limit interrupts a running framework call.
 - **Behind the approuter:** route the paths in `routes` to the CAP backend
   with the approuter's authentication, like the service paths. The approuter
   protects routes with an X-CSRF-Token by default (`csrfProtection`), and
-  the routes work with it on: the frontend of `@abap2ui5/node-runtime`
-  1.152.0, the runtime this version pins, answers the approuter's `403` with
+  the routes work with it on: the runtime's frontend answers the approuter's `403` with
   `x-csrf-token: Required` by fetching the token with a HEAD request and
   sending the roundtrip again with it
   ([abap2UI5#2802](https://github.com/abap2UI5/abap2UI5/pull/2802), in the
   runtime from 1.146.0 on). `test/project/test/approuter.e2e.mjs` runs that
   in a browser, through a real `@sap/approuter` with an `xsuaa` route and
-  the protection on. Only a runtime older than 1.146.0 - an `overrides` to
-  1.145.0 - sends no token and needs
-  `"csrfProtection": false` on these routes. Beside the approuter's token
+  the protection on. Beside the approuter's token
   the framework runs its own CSRF check: it compares `Origin`/`Referer` with
   the host, and the user exit configures it.
 - **Scaling:** in the framework, roundtrips run **one at a time per

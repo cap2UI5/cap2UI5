@@ -35,12 +35,13 @@ dialogs.
 
 ## Switch it on
 
-From 0.9.0, install the agent alongside the matching plugin. Include it
-in production dependencies if the deployed server needs the endpoint.
-
+Since 0.9.0 the endpoint is a package of its own, `@cap2ui5/agent`. Install it
+beside the plugin, at the same version — the packages are
+[released together](./versions). Include it in the production dependencies if
+the deployed server needs the endpoint.
 
 ```sh
-npm add @cap2ui5/cds-plugin@0.11.0 @cap2ui5/agent@0.11.0
+npm add @cap2ui5/cds-plugin @cap2ui5/agent
 ```
 
 Deploy the updated CDS model to a persistent database before use. The

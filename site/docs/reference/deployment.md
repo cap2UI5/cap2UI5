@@ -37,7 +37,7 @@ then `cds deploy` once. `cap2ui5.Drafts` is created along with your own tables.
 | **The entities** | `cap2ui5.Drafts` and, with `@cap2ui5/agent` installed, `cap2ui5.AgentLog` deploy through your normal `db` module, HDI container included. Nothing special — but an upgrade to 0.5.0 adds a table, so it needs a deploy |
 | **Authentication** | whatever `cds.requires.auth` is — the route runs behind CAP's own chain. Verified for `jwt`, `xsuaa` and `ias`, not only for the development kinds |
 | **Scaling** | a JavaScript app's state is in the database, not in memory, so a second instance is a second instance: no sticky sessions, no shared cache. Two things to know — see [Scaling](#scaling) |
-| **The runtime** | `@cap2ui5/cds-plugin` pins `@abap2ui5/node-runtime` exactly (`1.152.0` for 0.11.0; the [table](./configuration#the-runtime) has the others). Commit your `package-lock.json` and a redeploy installs the same release |
+| **The runtime** | `@cap2ui5/cds-plugin` pins `@abap2ui5/node-runtime` exactly — one runtime release per cap2UI5 version, the [table](../guide/versions#published-releases) has them. Commit your `package-lock.json` and a redeploy installs the same release |
 
 ## Scaling
 
@@ -47,10 +47,13 @@ database — so any instance answers any roundtrip, and a restart loses nothing.
 
 Two limits, both since 0.5.0:
 
-- **Roundtrips run one at a time per process.** One instance answers one
-  roundtrip at a time, so an app whose `main( )` awaits something slow holds
-  everybody on that instance. More instances are how this scales; what bounds
-  a single slow roundtrip is on
+- **In the framework, roundtrips run one at a time per process.** While a
+  roundtrip waits — for the database, for an async `main( )` — the next one
+  runs (from 0.12.0 on; up to 0.11.0 a `main( )` that awaits something slow
+  holds everybody on that instance). The framework's own work, and a
+  synchronous `main( )`, still take turns, and on SQLite so do whole
+  roundtrips. More instances are how this scales; what bounds a single slow
+  roundtrip is on
   [Configuration](./configuration#one-roundtrip-at-a-time).
 - **A stateful ABAP app does not scale out.** A *transpiled ABAP* app that
   calls `set_session_stateful( )` is kept in memory between its requests, as
@@ -71,15 +74,21 @@ later request of every user; that is fixed, not a behaviour to plan for.
 ## Pin the plugin
 
 ```json
-{ "dependencies": { "@cap2ui5/cds-plugin": "^0.11.0" } }
+{ "dependencies": { "@cap2ui5/cds-plugin": "^0.12.0" } }
 ```
 
-The caret range keeps updates within 0.9.x. Check the
-[upgrade notes](./configuration#upgrade-09) before moving between minor versions.
+0.12.0 is **not released yet** — until it is, the newest on npm is 0.11.0 and
+the line reads `^0.11.0`; see [Versions](../guide/versions#unreleased). While
+the version starts with 0, a caret range keeps updates within one minor
+(0.12.x), which is what you want: a minor release may break the API, and
+follows a new runtime release. Check [Upgrade to 0.12](../guide/upgrade-012)
+and the [notes per minor](./configuration#the-runtime) before moving to the
+next one.
 
-`@cap2ui5/cds-plugin` is on npm, and it depends on one exact `@abap2ui5/node-runtime`
-release, so backend, UI5 frontend and wire version move only when the plugin
-version does. Nothing else needs pinning.
+`@cap2ui5/cds-plugin` depends on one exact `@abap2ui5/node-runtime` release, so
+backend, UI5 frontend and wire version move only when the plugin version does.
+The optional packages — `@cap2ui5/agent`, `@cap2ui5/abap2js`,
+`@cap2ui5/samples` — carry the plugin's version; keep them on the same one.
 
 ## The production build
 
@@ -139,8 +148,11 @@ of the runtime it pins, and of every later one, answers a `403` with
 `x-csrf-token: Required` by fetching the token with a HEAD request and sending
 the roundtrip again with it — the handshake
 [abap2UI5/abap2UI5#2802](https://github.com/abap2UI5/abap2UI5/pull/2802) added.
-That is read from both sides' code; it has not yet been run end to end
-against an approuter bound to XSUAA or IAS.
+The plugin's suite runs it in a browser since 0.9.0: a real `@sap/approuter`
+with an `xsuaa` route and the protection on, in front of the test project,
+logging in against a stand-in for XSUAA (`test/project/test/approuter.e2e.mjs`).
+What it has not been run against is an approuter bound to a real XSUAA or IAS
+instance.
 
 ::: details With plugin 0.3.x: one extra route
 The frontend in the runtime 0.3.x pins sends no token, so behind
@@ -180,18 +192,17 @@ of a stateful ABAP app, which lives in the process — see [Scaling](#scaling).
 The roundtrip route requires an authenticated user by default, so it is a poor
 health probe. Use CAP's own (`/health`) or a service of yours.
 
-## Next
-
-- [**Configuration**](./configuration) — routes, authentication, the runtime
-- [**Database Model**](./database) — what lands in the HDI container
-
 ## Deployment rehearsal
 
-In [samples-stack](https://github.com/cap2UI5/samples-stack) run the following
-from the repository root with Node 22.15+ and the Cloud MTA Build Tool.
+[`examples/stack`](https://github.com/cap2UI5/cap2UI5/tree/main/examples/stack)
+in the cap2UI5 repository is a CAP project with an MTA descriptor, an
+approuter and XSUAA, HANA and PostgreSQL profiles. It is a workspace of that
+repository: clone it, fill `runtime/` and run `npm install` at the root as the
+repository's [README](https://github.com/cap2UI5/cap2UI5#this-repository)
+says, then, in `examples/stack` with Node 22.15 or later and the Cloud MTA
+Build Tool:
 
 ```sh
-npm install
 npm test
 npm run test:deployment
 mbt build
@@ -202,7 +213,7 @@ binding names, the XSUAA router and CAP authentication profiles. The MTA
 uses a dedicated XSUAA instance. IAS profile resolution alone does not
 validate a login. Configure destinations, workflow definitions, role
 collections and the Work Zone URL in a dedicated space before a cloud trial.
-See [workshop instructions](https://github.com/cap2UI5/samples-stack/blob/main/WORKSHOPS.md).
+See the [workshop instructions](https://github.com/cap2UI5/cap2UI5/blob/main/examples/stack/WORKSHOPS.md).
 
 ## Capacity settings
 
@@ -211,3 +222,8 @@ under `cds.requires.cap2ui5`. The latter expires pool admission before a
 transaction opens. Zero disables each limit. Rejection returns 503 and
 Retry-After. It cannot interrupt work already running. See the
 [measurement procedure](https://github.com/cap2UI5/cap2UI5/blob/main/docs/parallel.md).
+
+## Next
+
+- [**Configuration**](./configuration) — routes, authentication, the runtime
+- [**Database Model**](./database) — what lands in the HDI container

@@ -2,20 +2,25 @@
 
 ## Run the first event
 
-Open [sample 494](https://cap2ui5.github.io/samples/lab.html#id=494).
-Enter Ada and press Greet. Inspect GREET in Events, the updated fields
-in Changes and the bindings in XML. Download the project ZIP and unpack
-it into an empty directory. From the directory containing package.json run
+Open [sample 494](site:samples/#494) in the gallery and choose **Run**. What
+runs is the sample's ABAP original in abap2UI5's browser playground — the
+framework itself, transpiled, in the page. Enter a name and press the button.
+**JavaScript** and **Compare** show the cap2UI5 app, translated from that
+class line for line, beside it.
+
+To run the JavaScript app, choose **Download ZIP** and unpack it into an empty
+directory: a CAP project with the plugin as its dependency and the sample in
+`srv/apps/`. From the directory containing `package.json` run
 
 ```sh
 npm install
 npm start
 ```
 
-Open the app link in the exported README. Repeat the greeting with a different
-name. Change the greeting in the handler under `srv/apps/`, restart CAP
-and confirm the new message. Run the [quickstart](./getting-started)
-for a project built from scratch.
+Open the app link in the project's README and sign in as `alice` with an empty
+password. Repeat the input with a different name. Change the message in the
+handler under `srv/apps/`, restart CAP and confirm the new message. Run the
+[quickstart](./getting-started) for a project built from scratch.
 
 ## Follow state across processes
 
@@ -27,20 +32,28 @@ for a project built from scratch.
   <div><strong>Shared persistence</strong> · drafts, business records and agent audit log</div>
 </figure>
 
-Run [the stack workshops](https://github.com/cap2UI5/samples-stack/blob/main/WORKSHOPS.md)
+Run [the stack workshops](https://github.com/cap2UI5/cap2UI5/blob/main/examples/stack/WORKSHOPS.md)
 to test a human approval and inspect the audit trail. Use sticky routing
 for stateful ABAP sessions. For stateless apps, check that a second
 instance can continue the draft against the same database.
 
 ## Rehearse a deployment
 
-Use a separate checkout of the reference stack for these commands.
-The downloaded greeting project has no cloud bindings.
+The downloaded project has no cloud bindings. The reference for a deployment
+is [`examples/stack`](https://github.com/cap2UI5/cap2UI5/tree/main/examples/stack),
+a workspace of the cap2UI5 repository:
 
 ```sh
-git clone https://github.com/cap2UI5/samples-stack.git
-cd samples-stack
-npm install
+git clone https://github.com/cap2UI5/cap2UI5.git
+cd cap2UI5
+```
+
+Fill `runtime/` and install as the repository's
+[README](https://github.com/cap2UI5/cap2UI5#this-repository) says — the
+workspace runs on a runtime it assembles, not on one from npm — then:
+
+```sh
+cd examples/stack
 npm test
 npm run test:deployment
 ```
@@ -49,12 +62,3 @@ Inspect the generated HANA artifacts and the router destination. Review
 [deployment](../reference/deployment) before choosing an identity provider.
 The local rehearsal makes no cloud changes. Validate service bindings,
 role assignments and routing in a dedicated test space before rollout.
-
-## Generator preview
-
-From the [generator source](https://github.com/cap2UI5/cap2UI5/tree/main/create)
-pack the create directory with npm and install the tarball locally.
-Run `npx --no-install create-cap2ui5`. Choose a template and enable the translator
-for the CLI. After installing dependencies in the new project, use
-`npx --no-install cap2ui5 doctor`. The expanded JSON diagnostics and
-agent-app option require the development CLI and generator respectively.

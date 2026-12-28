@@ -1,7 +1,7 @@
 # Exceptions for scripts/verify-refs.mjs.
 #
 # Every entry is a token the checker would flag but that is not a claim about
-# the cap2UI5 repository. Each one needs a reason — an unexplained entry is
+# the cap2UI5 repository this site is part of. Each one needs a reason — an unexplained entry is
 # indistinguishable from suppressing a real defect, which is how a checker
 # like this stops being worth running.
 #
@@ -17,13 +17,13 @@ my_first_app            # the class the getting-started walkthrough has you writ
 my_app_name             # stands for "your class" in the ?app_start= URL on the navigation page
 zcl_my_app              # stands for "your app class": the name you gave defineApp in the why-cap2UI5 pitch, and the ABAP class on the views page — an ABAP app is registered by its transpiled class, not by defineApp
 ClassName               # literal placeholder in the URL-parameter description
-z2ui5_cl_smp_app_493    # abap2UI5's hello-world sample: a class in abap2UI5/samples and @cap2ui5/samples, not in abap2UI5's src
 
-# --- apps of other repositories -------------------------------------------
-# Registered with defineApp in their own repository, not in cap2UI5 - and apps,
-# not framework classes, whatever their z2ui5_ prefix says to the class check.
-z2ui5_cl_caps_app_001   # cap2UI5/samples-stack's OData sample, linked from examples/external-odata
-z2ui5_cl_caps_app_002   # cap2UI5/samples-stack's RFC sample, linked from examples/external-odata
+# The samples (Z2UI5_CL_SMP_APP_...) and the apps of examples/stack
+# (Z2UI5_CL_CAPS_APP_...) were listed here while they lived in cap2UI5/samples
+# and cap2UI5/samples-stack. They are samples/ and examples/stack/ of this
+# repository now, and verify-refs finds them there: a z2ui5_ name is a
+# framework class or an app defineApp registers in samples/srv/apps or
+# examples/. A sample that is renamed or dropped is flagged, and rightly.
 
 # Upstream's src/99 is gone with abap2UI5 1.151.0: z2ui5_cl_xml_view, the
 # z2ui5_cl_pop_* popups and the legacy utilities moved to abap2UI5/abap2UI5-ext
@@ -33,26 +33,30 @@ z2ui5_cl_caps_app_002   # cap2UI5/samples-stack's RFC sample, linked from exampl
 # rightly.
 
 # --- plugin options without a default in the plugin's package.json ---------
-# verify-refs reads the option names from package.json#cds.requires.cap2ui5,
-# which holds apps, roles and routes. These two are read by
-# plugin/lib/config.js, which holds their defaults (60000 ms; off).
-# (`accelerate`, removed with 0.8.0, is deliberately NOT here: the site names
-# it only as the key that went, never as cds.requires.cap2ui5.<option>.)
-cap2ui5.timeout         # the ms an async main( ) may take — config.js timeoutOf( ); since 0.6.0
-cap2ui5.agent           # the MCP endpoint's switch and settings — config.js / agent/lib/policy.js agentConfig( ), since 0.5.0
+# Nothing to list any more: verify-refs reads the option names from
+# package.json#cds.requires.cap2ui5 (apps, roles, routes) AND from the KNOWN
+# list in plugin/lib/config.js (timeout, agent, max_values, ...), so an option
+# the site names is checked against the code either way.
+# (`accelerate`, removed with 0.8.0, and `require_overlap`, removed with
+# 0.12.0, are deliberately NOT here: the site names them only as keys that
+# went, never as cds.requires.cap2ui5.<option>.)
 
 # --- release numbers that are NOT the pinned runtime release ----------------
-# The pin itself (whatever cap2UI5's main pins) is read from the checkout
-# and never listed here — listing it would keep the old number green after a
-# pin move, which is the one defect the release check exists to catch.
+# The pin of a RELEASED version the site describes is read from the checkout
+# (plugin/package.json) and never listed here — listing it would keep the old
+# number green after a pin move, which is the one defect the release check
+# exists to catch.
 #
-# The following versions were pins. They are listed because the site now says which
-# plugin release pinned which runtime (reference/configuration, "The
-# runtime"), and that stays true whatever main pins. The price: a page that
-# still called one of them the current pin would pass — so name them only
-# together with the plugin version they belong to.
+# The following versions were pins. They are listed because the site says which
+# cap2UI5 release pinned which runtime (guide/versions, "Published releases";
+# reference/configuration, "The runtime"), and that stays true whatever main
+# pins. The price: a page that still called one of them the current pin would
+# pass — so name them only together with the plugin version they belong to.
+1.145.0                 # the runtime plugin 0.1.0 to 0.3.1 pinned — history, in the table of published releases
 1.146.0                 # the runtime plugin 0.4.0 pinned — history, in the plugin-to-runtime table
 1.147.0                 # the runtime plugin 0.5.0 pinned — history, in the plugin-to-runtime table
 1.149.0                 # plugin 0.6 and 0.7 runtime history
 1.151.0                 # plugin 0.8 runtime history, recorded measurements and the upstream samples snapshot
+1.152.0                 # the runtime plugin 0.9.0, 0.10.0 and 0.11.0 pinned — history, in both tables. 0.12.0 is unreleased and its pin is set by the release pull request; whatever the manifest names until then, the site never calls a number 0.12.0's pin. When 0.12.0 is released, its pin is NOT added here
+1.153.0                 # the abap2UI5 release AFTER which the runtime carries HOST_API 1 (plugin/CHANGELOG.md, Unreleased) — named only as that, on guide/versions; not a pin of any cap2UI5 release
 1.113.0                 # an OpenUI5 release — a UI5 number, not a framework release

@@ -16,29 +16,28 @@
  * docs. This is the docs' equivalent — it reads the same ground truth
  * AGENTS.md declares and fails when prose and repository disagree.
  *
- * WHAT CHANGED WITH THE PLUGIN (2026-09)
- * --------------------------------------
- * cap2UI5 used to be a generated CAP application with the framework vendored
- * at `core/`, and this checker knew that shape: repo paths under `core/`,
- * `srv/`, `db/`, `app/`; classes as FILES in the checkout; imports resolved
- * through `core/package.json`'s exports map. None of that exists any more.
- * cap2UI5 is a CAP plugin that hosts upstream's own transpiled runtime, so
- * the ground truth moved and split in two:
+ * WHERE THE GROUND TRUTH IS (one repository, 2026-12)
+ * ---------------------------------------------------
+ * This site is `site/` of cap2UI5/cap2UI5, and everything it describes is in
+ * the same checkout: `plugin/`, `abap2js/`, `agent/`, `samples/`,
+ * `examples/`, `home/`. So the checkout this script is in answers for
+ * repository paths, for the app ids `?app_start=` may name, for what
+ * `require("@cap2ui5/cds-plugin")` exports, for the plugin's options and for
+ * which runtime release is pinned. It used to be a second checkout beside the
+ * docs repository, at whatever commit somebody had there; now a page and the
+ * code it describes cannot be at different commits.
  *
- *   - the cap2UI5 checkout still answers for repository paths, for the app
- *     ids `?app_start=` may name, for what `require("@cap2ui5/cds-plugin")` exports and
- *     for which runtime release is pinned;
- *   - the FRAMEWORK CLASSES the docs name (z2ui5_cl_…, z2ui5_if_…) are not
- *     in cap2UI5 at all. They are abap2UI5's ABAP, transpiled into
- *     @abap2ui5/node-runtime — whose content, in the cap2UI5 checkout, is an
- *     assembled stand-in: gitignored, and absent
- *     from a fresh checkout. So the class inventory is read from the abap2UI5
- *     source tree, which is where those names are actually defined.
- *
- * Resolving classes against the assembled runtime instead would have made the
- * check pass on a laptop (where runtime/output exists) and silently check
- * nothing in CI (where it does not) — the precise failure mode
- * --require-checkout was added to prevent, one level down.
+ * One thing is still not in the committed tree: the FRAMEWORK CLASSES the
+ * docs name (z2ui5_cl_..., z2ui5_if_...). They are abap2UI5's ABAP,
+ * transpiled into @abap2ui5/node-runtime - and `runtime/` here is that
+ * package's stand-in, filled by `scripts/assemble-runtime.sh` and gitignored.
+ * The class inventory is read from `runtime/downport/`, the ABAP the hosted
+ * runtime was transpiled from: the classes of the runtime the suite runs on,
+ * where a checkout of abap2UI5's main could be ahead of it or behind.
+ * A fresh clone has no `runtime/downport/`; then the class check is skipped
+ * and the run says so - and `--require-checkout`, which CI passes after it
+ * assembled the runtime, makes that a failure instead of a pass that checked
+ * nothing.
  *
  * WHAT IT CHECKS
  * --------------
@@ -46,14 +45,17 @@
  *      a cap2UI5 checkout. Reader-owned paths (`srv/apps/…`, `db/…`) are NOT
  *      claims about this repository and are deliberately not matched.
  *   2. every `?app_start=<id>` names an app that is registered somewhere —
- *      with `defineApp("ID", …)` in the cap2UI5 checkout, or in the same
- *      documentation page (a page that teaches an app may name it).
- *   3. every z2ui5 class named in backticks exists in the abap2UI5 source
- *      the hosted runtime is built from.
+ *      with `defineApp("ID", …)` in the checkout (the examples, the samples
+ *      package), or in the same documentation page (a page that teaches an
+ *      app may name it).
+ *   3. every z2ui5 class named in backticks exists in the ABAP the hosted
+ *      runtime is built from - or is an app this repository registers under
+ *      that name (the samples are `Z2UI5_CL_SMP_APP_…`, as in abap2UI5).
  *   4. every `require("@cap2ui5/cds-plugin")` or `import { … } from
  *      "@cap2ui5/cds-plugin"` in a FENCED CODE BLOCK names only what the
- *      package actually exports, and a "@cap2ui5/cds-plugin/<sub>" specifier
- *      lands on a file that exists. Two dead packages are reported by name,
+ *      package actually exports (`import { type X }` and `import type { X }`
+ *      are checked against what plugin/index.d.ts declares), and a
+ *      "@cap2ui5/cds-plugin/<sub>" specifier lands on a file that exists. Two dead packages are reported by name,
  *      in either form: "abap2UI5/…", the port's package, and "cap2ui5", the
  *      plugin's name up to 0.2.0, now a deprecated placeholder on npm.
  *   5. every plugin option named as `cds.requires.cap2ui5.<key>` is a key the plugin
@@ -62,6 +64,13 @@
  *      `"@cap2ui5/cds-plugin": "^x.y.z"` a page tells a reader to write is a
  *      range the plugin's own version actually falls in (and a dependency on
  *      the deprecated `"cap2ui5"` is reported whatever its range).
+ *   6. no page links the published site by a host name, and none links one of
+ *      the repositories that moved into this one. The landing page and the
+ *      gallery are parts of the same site as the documentation, under a base
+ *      path only the build knows (SITE_BASE), so a link to them is written
+ *      `site:samples/` and resolved by docs/.vitepress/config.mjs; and
+ *      cap2UI5/samples, samples-stack, docs and cap2UI5.github.io are
+ *      `samples/`, `examples/stack/`, `site/` and `home/` here.
  *
  * Check 4 exists because the first three did not see the largest defect this
  * site ever had. Fenced blocks were skipped wholesale as "examples, not
@@ -70,19 +79,19 @@
  * gone. A retired API is not visible in prose; it is visible in the import
  * line above the example, and that line is a claim about the package.
  *
- * Usage:
- *   CAP2UI5_DIR=… ABAP2UI5_DIR=… node scripts/verify-refs.mjs
- *   node scripts/verify-refs.mjs            # defaults to ../cap2UI5, ../abap2UI5
+ * Usage (from site/):
+ *   node scripts/verify-refs.mjs            # this checkout, and its runtime/downport
  *   node scripts/verify-refs.mjs --list     # print the resolved inventory
- *   node scripts/verify-refs.mjs --require-checkout   # missing checkout = error
+ *   node scripts/verify-refs.mjs --require-checkout   # runtime not assembled = error
+ *   CAP2UI5_DIR=…  another cap2UI5 checkout to compare against (a release tag, say)
+ *   ABAP2UI5_DIR=… a checkout of abap2UI5/abap2UI5: its src/ instead of runtime/downport
  *
- * Exits 1 on the first broken claim, with the file and line to fix. When a
- * checkout is missing it says so and skips the checks that need it — a missing
- * checkout is a setup gap, not a documentation defect. That leniency is right
- * on a laptop and wrong in CI: a workflow that checks the repos out and then
- * silently loses one would go on passing while checking nothing.
- * `--require-checkout` turns every skip into a failure, and
- * .github/workflows/check.yml passes it.
+ * Exits 1 on a broken claim, with the file and line to fix. When the runtime
+ * is not assembled it says so and skips the class check - a missing runtime
+ * is a setup gap, not a documentation defect. That leniency is right on a
+ * laptop and wrong in CI: a workflow that loses the assembly step would go on
+ * passing while checking nothing. `--require-checkout` turns every skip into
+ * a failure, and `npm run check:ci` passes it.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -90,36 +99,56 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = path.join(ROOT, "docs");
-const APP = path.resolve(process.env.CAP2UI5_DIR || path.join(ROOT, "..", "cap2UI5"));
-const UPSTREAM = path.resolve(process.env.ABAP2UI5_DIR || path.join(ROOT, "..", "abap2UI5"));
+// The repository this site is in. CAP2UI5_DIR compares against another
+// checkout instead - a release tag, to see what the published version says.
+const APP = path.resolve(process.env.CAP2UI5_DIR || path.join(ROOT, ".."));
+// Where the framework's classes are: the ABAP of the runtime the suite runs
+// on, which scripts/assemble-runtime.sh puts into runtime/downport. A
+// checkout of abap2UI5 (its src/) can stand in for it.
+const CLASSES = process.env.ABAP2UI5_DIR
+  ? path.join(path.resolve(process.env.ABAP2UI5_DIR), "src")
+  : path.join(APP, "runtime", "downport");
 const LIST = process.argv.includes("--list");
 const REQUIRE_CHECKOUT = process.argv.includes("--require-checkout");
 
 const missing = [];
 const haveApp = fs.existsSync(path.join(APP, "plugin", "package.json"));
-const haveUpstream = fs.existsSync(path.join(UPSTREAM, "src"));
-if (!haveApp) missing.push([`cap2UI5`, APP, `CAP2UI5_DIR`, `cap2UI5/cap2UI5`]);
-if (!haveUpstream) missing.push([`abap2UI5`, UPSTREAM, `ABAP2UI5_DIR`, `abap2UI5/abap2UI5`]);
+// A directory is not enough: an interrupted assembly leaves one behind. The
+// client's interface is the one name every page uses.
+const haveUpstream = (function find(dir) {
+  if (!fs.existsSync(dir)) return false;
+  return fs.readdirSync(dir, { withFileTypes: true }).some((e) =>
+    e.isDirectory() ? find(path.join(dir, e.name)) : e.name === "z2ui5_if_client.intf.abap");
+})(CLASSES);
+if (!haveApp) {
+  missing.push(`  cap2UI5: no plugin/package.json in ${APP} — `
+    + (process.env.CAP2UI5_DIR ? `CAP2UI5_DIR does not name a cap2UI5 checkout` : `this site is not inside a cap2UI5 checkout; set CAP2UI5_DIR`));
+}
+if (!haveUpstream) {
+  missing.push(process.env.ABAP2UI5_DIR
+    ? `  the framework's classes: no z2ui5_if_client under ${CLASSES} — ABAP2UI5_DIR does not name a checkout of abap2UI5/abap2UI5`
+    : `  the framework's classes: ${CLASSES} is not assembled — run scripts/assemble-runtime.sh in the checkout `
+      + `(--package <the release plugin/package.json pins>, or an upstream build), or set ABAP2UI5_DIR to a checkout of abap2UI5/abap2UI5`);
+}
 
 if (missing.length) {
-  const how = missing
-    .map(([n, at, env, repo]) => `  ${n}: nothing at ${at} — set ${env}, or clone ${repo} next to this repo`)
-    .join("\n");
+  const how = missing.join("\n");
   if (REQUIRE_CHECKOUT) {
-    console.error(`verify-refs: missing reference checkout(s) — required by --require-checkout.\n${how}`);
+    console.error(`verify-refs: missing ground truth — required by --require-checkout.\n${how}`);
     console.error(`\nSkipping here would mean the run checked nothing while reporting success.`);
     process.exit(1);
   }
-  console.log(`verify-refs: skipping the checks that need a checkout.\n${how}`);
+  console.log(`verify-refs: skipping the checks that need what is missing.\n${how}`);
   if (missing.length === 2) process.exit(0);
 }
 
-// ---- inventory of the plugin repo -----------------------------------------
-/** every file path in a repo, repo-relative, excluding installs and anything
- *  that is ASSEMBLED rather than committed — a path only a laptop has would
- *  otherwise pass here and fail in CI, or worse, the other way round. */
+// ---- inventory of the repository ------------------------------------------
+/** every file path in the checkout, repo-relative, excluding installs, build
+ *  output and the runtime's transpiled trees, which are ASSEMBLED rather than
+ *  committed — a path only an assembled checkout has is not one a reader finds
+ *  on GitHub. */
 function inventory(dir, base = dir, out = new Set()) {
-  const SKIP = new Set(["node_modules", ".git", "gen", "dist", ".vitepress"]);
+  const SKIP = new Set(["node_modules", ".git", "gen", "dist", ".vitepress", "_site", ".upstream", ".protocol"]);
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(e.name)) continue;
     const p = path.join(dir, e.name);
@@ -133,13 +162,19 @@ function inventory(dir, base = dir, out = new Set()) {
 
 const files = haveApp ? inventory(APP) : new Set();
 
-/** app ids: what defineApp( ) registers in the checkout, lowercased */
+/** app ids: what defineApp( ) registers in the checkout, lowercased - and
+ *  those of them a reader can open: the samples package and the examples,
+ *  where an app may carry an ABAP class name (Z2UI5_CL_SMP_APP_493). */
 const appIds = new Set();
+const shippedApps = new Set();
 if (haveApp) {
   for (const f of files) {
     if (!/\.(c|m)?js$/.test(f)) continue;
     const src = fs.readFileSync(path.join(APP, f), "utf8");
-    for (const m of src.matchAll(/define(?:App|Screen)\(\s*["'`]([A-Za-z0-9_]+)["'`]/g)) appIds.add(m[1].toLowerCase());
+    for (const m of src.matchAll(/defineApp\(\s*["'`]([A-Za-z0-9_]+)["'`]/g)) {
+      appIds.add(m[1].toLowerCase());
+      if (/^(samples\/srv\/apps|examples)\//.test(f)) shippedApps.add(m[1].toLowerCase());
+    }
   }
 }
 
@@ -157,6 +192,20 @@ const PLUGIN_EXPORTS = (() => {
   const lib = path.join(APP, "plugin", re[1].replace(/^\.\//, "").replace(/\.js$/, "") + ".js");
   const inner = /module\.exports\s*=\s*\{([^}]*)\}/.exec(fs.readFileSync(lib, "utf8"));
   return inner ? new Set(inner[1].split(",").map((s) => s.trim()).filter(Boolean)) : null;
+})();
+
+/** what the package's declarations export - the names an `import { type X }`
+ *  or an `import type { X }` may ask for. Types are no members of index.js. */
+const PLUGIN_TYPES = (() => {
+  if (!haveApp) return null;
+  const dts = path.join(APP, "plugin", "index.d.ts");
+  if (!fs.existsSync(dts)) return null;
+  const src = fs.readFileSync(dts, "utf8");
+  const names = new Set([...src.matchAll(/^export\s+(?:declare\s+)?(?:interface|type|class|function|const)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
+  for (const m of src.matchAll(/^export\s*\{([^}]*)\}/gm)) {
+    for (const part of m[1].split(",")) names.add(part.split(/\s+as\s+/).pop().trim());
+  }
+  return names;
 })();
 
 /** the plugin's own configuration keys, from package.json#cds.requires.cap2ui5
@@ -180,11 +229,10 @@ const PLUGIN_OPTIONS = (() => {
 })();
 
 // ---- inventory of the framework's classes ---------------------------------
-// From abap2UI5's ABAP, which is what @abap2ui5/node-runtime is transpiled from.
-// Both z2ui5_cl_* and z2ui5_if_* land here; upstream's frozen src/99 is
-// included because the hosted runtime carries it (measured: the assembled
-// output has z2ui5_cl_xml_view.clas.mjs). A name being present is not a
-// recommendation, only a statement that it exists.
+// From the ABAP @abap2ui5/node-runtime is transpiled from: runtime/downport
+// in the checkout, or the src/ of an abap2UI5 checkout. Both z2ui5_cl_* and
+// z2ui5_if_* land here. A name being present is not a recommendation, only a
+// statement that it exists.
 const classes = new Set();
 if (haveUpstream) {
   const walk = (dir) => {
@@ -195,7 +243,7 @@ if (haveUpstream) {
       if (m && !e.name.includes(".testclasses.")) classes.add(m[1].toLowerCase());
     }
   };
-  walk(path.join(UPSTREAM, "src"));
+  walk(CLASSES);
 }
 
 // ---- the pinned runtime release -------------------------------------------
@@ -242,7 +290,7 @@ const minor = (v) => String(v).split(".").slice(0, 2).join(".");
 
 if (LIST) {
   console.log(`${files.size} paths in ${APP}`);
-  console.log(`${classes.size} framework classes/interfaces in ${UPSTREAM}/src`);
+  console.log(`${classes.size} framework classes/interfaces in ${CLASSES}`);
   console.log(`app ids (${appIds.size}): ${[...appIds].sort().join(", ")}`);
   console.log(`@cap2ui5/cds-plugin exports: ${PLUGIN_EXPORTS ? [...PLUGIN_EXPORTS].join(", ") : "NOT FOUND"}`);
   console.log(`plugin options: ${PLUGIN_OPTIONS ? [...PLUGIN_OPTIONS].join(", ") : "NOT FOUND"}`);
@@ -270,7 +318,8 @@ const add = (file, line, msg) =>
 // Deliberately narrow: only the roots that repository actually has. `srv/`,
 // `db/` and `app/` are NOT here — since the plugin, those are the READER's
 // project, and checking them against this repo would flag correct prose.
-const PATH_ROOTS = ["plugin/", "examples/", "runtime/", "scripts/", "docs/adr/"];
+const PATH_ROOTS = ["plugin/", "abap2js/", "agent/", "samples/", "examples/", "home/", "site/",
+  "test/project/", "runtime/", "scripts/", "docs/adr/"];
 const PATH_RE = /`([A-Za-z0-9_@./-]+\/[A-Za-z0-9_@./-]+)`/g;
 const APP_START_RE = /app_start=([a-z0-9_]+)/gi;
 const RELEASE_RE = /\b1\.\d{2,3}\.\d+\b/g;
@@ -294,7 +343,7 @@ const DESTRUCTURE_RE = /(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*["'`]@
 // exported; `import x from "@cap2ui5/cds-plugin/<sub>"` (any form) must land on
 // a file.
 const IMPORT_RE = /\bimport\s+(?:[^"'`;]*?\s+from\s+)?["'`](@cap2ui5\/cds-plugin|cap2ui5|abap2UI5)(?:\/([^"'`]+))?["'`]/gi;
-const IMPORT_NAMES_RE = /\bimport\s*\{([^}]*)\}\s*from\s*["'`]@cap2ui5\/cds-plugin["'`]/g;
+const IMPORT_NAMES_RE = /\bimport\s*(type\s*)?\{([^}]*)\}\s*from\s*["'`]@cap2ui5\/cds-plugin["'`]/g;
 // `cds.requires.cap2ui5.apps`, `cap2ui5.routes` in prose or a config block.
 // Case matters and the flag is deliberately absent: `cap2ui5.Drafts` is the
 // CDS ENTITY, which the docs name constantly and which is not an option at all.
@@ -302,7 +351,13 @@ const IMPORT_NAMES_RE = /\bimport\s*\{([^}]*)\}\s*from\s*["'`]@cap2ui5\/cds-plug
 // warning - so it is reported as the old place rather than checked.
 const OPTION_RE = /`(cds\.(?:requires\.)?)?cap2ui5\.([a-z][a-z_]*)`/g;
 // which app ids a PAGE defines itself: a page teaching an app may name it
-const DEFINES_RE = /define(?:App|Screen)\(\s*["'`]([A-Za-z0-9_]+)["'`]/g;
+const DEFINES_RE = /defineApp\(\s*["'`]([A-Za-z0-9_]+)["'`]/g;
+// The published site by its host, and the four repositories that are
+// directories of this one now. `cap2UI5/.github` (the organisation's profile)
+// and `cap2UI5/cap2UI5` itself are not matched.
+const SITE_HOST_RE = /https?:\/\/cap2ui5\.github\.io[^\s)"'>\]]*/gi;
+const MOVED = { samples: "samples/", "samples-stack": "examples/stack/", docs: "site/", "cap2ui5.github.io": "home/" };
+const MOVED_REPO_RE = /github\.com\/cap2UI5\/(samples-stack|samples|docs|cap2UI5\.github\.io)(?![\w.-])[^\s)"'>\]]*/gi;
 
 // Tokens the docs use that are not claims about this repository — other
 // repos' paths, files the reader creates, placeholder class names. Each is
@@ -339,13 +394,25 @@ for (const file of markdownFiles(DOCS)) {
       }
     }
 
+    // one site, one repository - in prose and in an example alike
+    for (const m of line.matchAll(SITE_HOST_RE)) {
+      if (IGNORE.has(m[0].toLowerCase())) continue;
+      add(file, n, `links the published site by its host (${m[0]}) - the landing page and the gallery are `
+        + `under the same base as these pages: write site:<path>, e.g. site:samples/`);
+    }
+    for (const m of line.matchAll(MOVED_REPO_RE)) {
+      if (IGNORE.has(m[0].toLowerCase())) continue;
+      add(file, n, `links the repository cap2UI5/${m[1]}, which is ${MOVED[m[1].toLowerCase()]} of cap2UI5/cap2UI5 now `
+        + `(https://github.com/cap2UI5/cap2UI5/tree/main/${MOVED[m[1].toLowerCase()]})`);
+    }
+
     for (const m of line.matchAll(WITHDRAWN_DEP_RE)) {
       add(file, n, `tells a reader to depend on "cap2ui5", which is only a deprecated placeholder on npm `
         + `- the package is "${PKG}"`);
     }
 
     // release numbers are claims wherever they stand, prose or example
-    if (PINNED_RELEASE && file !== path.join(DOCS, "api", "generated.md")) { // Both manifest pins are read by reference.mjs
+    if (PINNED_RELEASE && file !== path.join(DOCS, "api", "generated.md")) { // generated by reference.mjs, the pin read from the manifest
       for (const m of line.matchAll(RELEASE_RE)) {
         if (m[0] === PINNED_RELEASE || IGNORE.has(m[0])) continue;
         add(file, n, `names release ${m[0]}, but the checkout pins ${PINNED_RELEASE} `
@@ -359,7 +426,7 @@ for (const file of markdownFiles(DOCS)) {
       if (appIds.has(id) || pageApps.has(id) || IGNORE.has(id)) continue;
       if (!haveApp) continue;
       add(file, n, `?app_start names an app nothing registers: ${m[1]} `
-        + `(no defineApp or defineScreen("${m[1].toUpperCase()}") in the checkout or on this page)`);
+        + `(no defineApp("${m[1].toUpperCase()}") in the checkout or on this page)`);
     }
 
     if (inFence) {
@@ -387,13 +454,22 @@ for (const file of markdownFiles(DOCS)) {
         }
       }
       const named = [
-        ...[...line.matchAll(DESTRUCTURE_RE)].map((m) => ["require", m[1], ":"]),
-        ...[...line.matchAll(IMPORT_NAMES_RE)].map((m) => ["import", m[1], /\s+as\s+/]),
+        ...[...line.matchAll(DESTRUCTURE_RE)].map((m) => ["require", m[1], ":", false]),
+        ...[...line.matchAll(IMPORT_NAMES_RE)].map((m) => ["import", m[2], /\s+as\s+/, Boolean(m[1])]),
       ];
-      for (const [how, list, alias] of named) {
+      for (const [how, list, alias, typesOnly] of named) {
         if (!PLUGIN_EXPORTS) continue;
         for (const raw of list.split(",")) {
-          const name = raw.split(alias)[0].trim();
+          let name = raw.split(alias)[0].trim();
+          // `import { type Client }`, `import type { Client }`: a name of the
+          // declarations (index.d.ts), which index.js need not have
+          const asType = typesOnly || /^type\s+/.test(name);
+          name = name.replace(/^type\s+/, "");
+          if (asType && PLUGIN_TYPES) {
+            if (!name || PLUGIN_TYPES.has(name) || IGNORE.has(name.toLowerCase())) continue;
+            add(file, n, `${how} type from "${PKG}" names ${name}, which plugin/index.d.ts does not export`);
+            continue;
+          }
           if (!name || PLUGIN_EXPORTS.has(name) || IGNORE.has(name.toLowerCase())) continue;
           add(file, n, `${how} from "${PKG}" names ${name}, which the package does not export `
             + `(it exports ${[...PLUGIN_EXPORTS].join(", ")})`);
@@ -427,8 +503,9 @@ for (const file of markdownFiles(DOCS)) {
     for (const m of line.matchAll(CLASS_RE)) {
       const cls = m[1].toLowerCase();
       if (line[m.index + m[0].length] === "*") continue;   // glob: a family, not a class
-      if (!haveUpstream || classes.has(cls) || IGNORE.has(cls)) continue;
-      add(file, n, `no such class or interface in abap2UI5: ${m[1]}`);
+      // an app of this repository under an ABAP name: the samples, examples/stack
+      if (!haveUpstream || classes.has(cls) || shippedApps.has(cls) || IGNORE.has(cls)) continue;
+      add(file, n, `no such class or interface in the runtime's ABAP, and no app of this repository: ${m[1]}`);
     }
   });
 }
@@ -502,9 +579,11 @@ for (const file of markdownFiles(DOCS)) {
 if (problems.length) {
   console.error(`verify-refs: ${problems.length} stale reference(s)\n`);
   for (const p of problems) console.error(`  ${p}`);
-  console.error(`\ncap2UI5: ${APP}\nabap2UI5: ${UPSTREAM}`);
-  console.error(`The docs describe these repos — update the prose, or the path/class moved.`);
+  console.error(`\ncap2UI5: ${APP}\nthe framework's classes: ${haveUpstream ? CLASSES : "not checked - " + CLASSES + " is missing"}`);
+  console.error(`The docs describe this checkout — update the prose, or the path/class moved.`);
   process.exit(1);
 }
 
-console.log(`verify-refs: OK — every documented path, class, app id and option resolves`);
+console.log(haveUpstream
+  ? `verify-refs: OK — 0 stale references: every documented path, class, app id and option resolves`
+  : `verify-refs: OK — 0 stale references among what was checked: paths, app ids and options. The framework's classes were NOT checked (see above)`);

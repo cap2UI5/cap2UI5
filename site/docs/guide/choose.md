@@ -9,15 +9,19 @@
 
 For a purchase list with standard draft editing, test Fiori elements first.
 For a custom approval flow sharing CAP authorization and agent actions, try
-the [purchasing workshop](https://github.com/cap2UI5/samples-stack/blob/main/WORKSHOPS.md#purchase-approvals).
+the [purchasing workshop](https://github.com/cap2UI5/cap2UI5/blob/main/examples/stack/WORKSHOPS.md#purchase-approvals).
 For offline scanning, plan local state and synchronization in a client app.
 Compare [Fiori elements](./vs-fiori-elements) and [abap2UI5](./vs-abap2ui5)
 in more detail.
 
 ## Rehearse a human handover
 
-Clone [samples-stack](https://github.com/cap2UI5/samples-stack), run `npm install`
-and `npm run start:assistant` with mock services. Follow [agent setup](./agents)
+[`examples/stack`](https://github.com/cap2UI5/cap2UI5/tree/main/examples/stack)
+is a workspace of the cap2UI5 repository: clone the repository, fill
+`runtime/` and run `npm install` at its root as its
+[README](https://github.com/cap2UI5/cap2UI5#this-repository) says, then run
+`npm run start:assistant` in `examples/stack`, which starts it with mock
+services. Follow [agent setup](./agents)
 for Claude Code. For Codex, configure an HTTP MCP server in your local
 configuration with the same development endpoint and mocked user.
 

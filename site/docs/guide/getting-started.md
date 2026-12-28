@@ -1,12 +1,12 @@
 # Quickstart
 
-[Interactive tutorial and UI5 controls](/guide/workbench) · [Compare sample 494](https://cap2ui5.github.io/samples/?mode=both#494)
+[Run the samples in the gallery](site:samples/) · [Compare sample 494 with its ABAP original](site:samples/?mode=both#494)
 
 From an empty directory to a clickable cap2UI5 app, with the commands exactly
 as they run. cap2UI5 is a **CAP plugin**: you add it to a CAP project you
 already have, or to a brand new one. There is no cap2UI5 project to clone.
 
-[Try the browser tools](./tools) · [Use TypeScript](./typescript) · [Migrate from ABAP](./migration-from-abap2ui5) · [Client API](../api/client)
+[Use TypeScript](./typescript) · [Migrate from ABAP](./migration-from-abap2ui5) · [Client API](../api/client)
 
 ## Prerequisites
 
@@ -44,7 +44,7 @@ not help. Then create the project and add the plugin:
 cds init my-cap2ui5-app --nodejs --add tiny-sample
 cd my-cap2ui5-app
 npm install
-npm add @cap2ui5/cds-plugin@0.11.0
+npm add @cap2ui5/cds-plugin
 ```
 
 `--add tiny-sample` gives the project something to read later: a service
@@ -76,10 +76,12 @@ Your own `server.js`, if you have one, is not touched. Nothing is generated
 into your repository, and there are no frontend files to serve.
 
 ::: info Which version this site describes
-This guide uses **@cap2ui5/cds-plugin 0.11.0** with `@abap2ui5/node-runtime`
-`1.152.0`. The [translator and MCP agent](./versions#stable) are optional
-packages. See [Upgrading from 0.8](../reference/configuration#upgrade-09)
-before changing an existing project.
+These pages describe **cap2UI5 0.12.0, which is not released yet**. Until it
+is, `npm add @cap2ui5/cds-plugin` brings 0.11.0, the newest release on npm —
+and everything on this page works with it as written. What differs is on
+[Versions](./versions#unreleased). The translator, the MCP agent and the
+samples are optional packages with the plugin's version. Before changing an
+existing project, see [Upgrade to 0.12](./upgrade-012).
 :::
 
 ::: info Coming from the package `cap2ui5`
@@ -88,7 +90,7 @@ now only a deprecated placeholder that installs nothing usable. A project that
 has it swaps it:
 
 ```bash
-npm rm cap2ui5 && npm add @cap2ui5/cds-plugin@0.11.0
+npm rm cap2ui5 && npm add @cap2ui5/cds-plugin
 ```
 
 and its app modules import `@cap2ui5/cds-plugin` instead of `cap2ui5`.
@@ -306,14 +308,16 @@ cap2UI5 app, translated from its ABAP original line for line. Add it to the
 project as a devDependency:
 
 ```bash
-npm add -D @cap2ui5/samples@0.5.3
+npm add -D @cap2ui5/samples
 cds watch
 ```
 
-::: tip Supported plugin versions
-`@cap2ui5/samples` 0.5.3 supports plugin `^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0`. Its 76 apps
-come from the abap2UI5 samples snapshot at 1.151.0. If npm reports
-`ERESOLVE` when upgrading from samples 0.5.0, [update both packages together](./versions#stable).
+::: tip The samples carry the plugin's version
+From 0.12.0 on (**not released yet**) `@cap2ui5/samples` has the plugin's
+version and names it as its peer, `^0.12.0` — install both at the same
+version. Up to plugin 0.11.0 the samples were versioned on their own: 0.5.3 is
+the one for plugin 0.8 to 0.11. Its 76 apps come from the abap2UI5 samples
+snapshot at 1.151.0. If npm reports `ERESOLVE`, update both packages together.
 :::
 
 The startup lines gain one line for the package, below `HELLO` and `BOOKS`:
@@ -325,9 +329,16 @@ The startup lines gain one line for the package, below `HELLO` and `BOOKS`:
 CAP's start page lists every sample under its ABAP class name, e.g.
 `Z2UI5_CL_SMP_APP_493`, abap2UI5's hello world. As a devDependency the samples are there in development
 only; a production start leaves them out. How a package brings apps is in
-[Project Structure](./project-structure#apps-from-a-package), the list of
-samples in the [cap2UI5/samples](https://github.com/cap2UI5/samples)
-repository.
+[Project Structure](./project-structure#apps-from-a-package).
+
+The [gallery](site:samples/) lists the same samples without an installation:
+**Run** executes a sample's ABAP original in abap2UI5's browser playground —
+the framework itself, transpiled, in the page — and beside it are the
+JavaScript translation, the ABAP original and a ZIP of a CAP project that runs
+the sample. The package's
+[README](https://github.com/cap2UI5/cap2UI5/tree/main/samples#readme) has the
+list, and `npm run gallery` in `samples/` of the repository serves the same
+catalogue from a CAP server, where the frame is the JavaScript app itself.
 
 ## What is in the database
 

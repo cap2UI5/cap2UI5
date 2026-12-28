@@ -5,16 +5,35 @@ owns what saves time when something breaks.
 
 ## The repositories
 
+Two, and one for the organisation's profile:
+
 | | |
 |---|---|
 | [**abap2UI5/abap2UI5**](https://github.com/abap2UI5/abap2UI5) | the framework itself: the ABAP sources and the UI5 shell. Everything cap2UI5 runs comes from here |
-| [**cap2UI5/cap2UI5**](https://github.com/cap2UI5/cap2UI5) | the plugin. `plugin/` is the npm package `@cap2ui5/cds-plugin`; `examples/bookshop` is a CAP project using it; `runtime/` is a stand-in for `@abap2ui5/node-runtime` that the repository's own tests build from upstream |
-| [**cap2UI5/samples**](https://github.com/cap2UI5/samples) | abap2UI5's samples as cap2UI5 apps, 71 translated with `@cap2ui5/abap2js` and five ported by hand — the npm package `@cap2ui5/samples` |
-| [**cap2UI5/docs**](https://github.com/cap2UI5/docs) | this site |
+| [**cap2UI5/cap2UI5**](https://github.com/cap2UI5/cap2UI5) | everything cap2UI5 is — the packages, the examples, this documentation and the landing page, see below |
+| [**cap2UI5/.github**](https://github.com/cap2UI5/.github) | the organisation's profile and community files |
 
-The decisions that led to the current design are in the plugin repository,
-`docs/adr/` — [ADR-008](https://github.com/cap2UI5/cap2UI5/blob/main/docs/adr/adr-008-host-not-port.md)
-is the one that made cap2UI5 a host rather than a port.
+What is where in cap2UI5/cap2UI5:
+
+| | |
+|---|---|
+| `plugin/` | the npm package `@cap2ui5/cds-plugin` |
+| `abap2js/` | the npm package `@cap2ui5/abap2js`: the translator and the `cap2ui5` command |
+| `agent/` | the npm package `@cap2ui5/agent`: the MCP endpoint and its audit log |
+| `samples/` | the npm package `@cap2ui5/samples` — abap2UI5's samples as cap2UI5 apps, 71 translated with `@cap2ui5/abap2js` and five ported by hand — and the [gallery](site:samples/) |
+| `examples/bookshop/` | a CAP project using the plugin: the example to read |
+| `examples/stack/` | a CAP project that reaches other systems — OData, RFC, a workflow — with an MTA to rehearse a deployment |
+| `site/` | this documentation |
+| `home/` | the [landing page](site:) |
+| `docs/adr/` | the decisions that led to the current design — [ADR-008](https://github.com/cap2UI5/cap2UI5/blob/main/docs/adr/adr-008-host-not-port.md) is the one that made cap2UI5 a host rather than a port |
+| `runtime/` | a stand-in for `@abap2ui5/node-runtime` that the repository's own tests fill from upstream |
+
+The samples, the integration examples, the documentation and the landing
+page were repositories of their own until 0.12 — `cap2UI5/samples`,
+`cap2UI5/samples-stack`, `cap2UI5/docs` and `cap2UI5/cap2UI5.github.io`. They
+moved here with their history, so that a page, a sample and the package they
+describe are one commit, and the site is built from it: the landing page, the
+documentation under `docs/` and the gallery under `samples/`.
 
 The four repositories of the earlier port — `builder-abap2UI5-js`, which
 transpiled abap2UI5 into JavaScript, and `builder-cap2UI5`,
@@ -33,9 +52,9 @@ abap2UI5 builds itself.
 | `@abap2ui5/node-runtime` | abap2UI5: upstream's ABAP, downported and transpiled over open-abap, with the UI5 frontend, which the page its GET answers with loads from the same route — backend and frontend from one commit. Since 0.8.0 it also brings what a Node host needs: the plugin boots it, queues the roundtrips, keeps stateful sessions and gzips through the package's own entry point |
 | `@cap2ui5/samples` | abap2UI5's samples as cap2UI5 apps. Optional: added to a project, they run beside its own apps — see [Apps from a package](./project-structure#apps-from-a-package) |
 
-Plugin 0.11.0 installs runtime `1.152.0`. Use the same minor version for the
-agent and translator. Samples 0.5.3 support the 0.8, 0.9, 0.10 and 0.11 plugin lines.
-See [Versions](./versions) for install commands.
+The four `@cap2ui5` packages have one version and are released together, each
+release on one runtime release, which the plugin pins exactly — see
+[Versions](./versions).
 
 Up to 0.2.0 the plugin was the unscoped
 package `cap2ui5`. On npm that name is now only a deprecated placeholder that
@@ -62,9 +81,9 @@ Decide by **which layer produced the symptom**:
 
 | symptom | where |
 |---|---|
-| the route 401s, the draft is not found, an app is not registered, a `c.…` member misbehaves | [cap2UI5/cap2UI5](https://github.com/cap2UI5/cap2UI5/issues) |
+| the route 401s, the draft is not found, an app is not registered, a `client.…` method answers differently than in ABAP | [cap2UI5/cap2UI5](https://github.com/cap2UI5/cap2UI5/issues) |
 | a control renders wrong, an event does not fire, the frontend throws, a framework method misbehaves | [abap2UI5/abap2UI5](https://github.com/abap2UI5/abap2UI5/issues) — it is the same bug an ABAP user would see |
-| a page here is wrong or out of date | [cap2UI5/docs](https://github.com/cap2UI5/docs/issues) |
+| a page here is wrong or out of date, a sample or the gallery misbehaves | [cap2UI5/cap2UI5](https://github.com/cap2UI5/cap2UI5/issues) as well — `site/` and `samples/` are part of it |
 
 Unsure? Open it on cap2UI5 and say what you saw. Moving it costs a comment.
 

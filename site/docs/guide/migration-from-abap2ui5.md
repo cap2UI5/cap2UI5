@@ -1,6 +1,6 @@
 # Migrating from abap2UI5
 
-[Interactive tutorial and UI5 controls](/guide/workbench) · [Compare sample 494](https://cap2ui5.github.io/samples/?mode=both#494)
+[Compare sample 494 with its ABAP original](site:samples/?mode=both#494)
 
 If you know abap2UI5, you already know cap2UI5. Same pattern, same roundtrip,
 same frontend, same framework — literally the same framework, since the plugin
@@ -97,7 +97,7 @@ named: `client._bind("name")`. A cell of a table is
 options and `follow_up_action()` in a view attribute return is a placeholder
 that becomes the wire after `main()` returns — embed it as it is. `main()`
 can stay synchronous for simple screens. Use `async main(client)` for
-I/O and for the following calls in 0.9.0.
+I/O and, since 0.9.0, for the following two calls.
 
 **`await client.get_app(id)`** loads the other app so you can read and
 write its fields. **`await client.app_state_get_href()`** creates a link
@@ -140,14 +140,24 @@ in ABAP: `check_on_init()` is this instance's first roundtrip only, and
 
 ## Translate it: `cap2ui5 abap2js`
 
-In 0.9.0 the translator ships separately and installs the ABAP parser
-as a dependency. Add it to the CAP project that uses the plugin.
-
+Since 0.9.0 the translator is a package of its own, `@cap2ui5/abap2js`, which
+brings the ABAP parser as its dependency. Add it as a development dependency
+to the CAP project that uses the plugin — at the plugin's version, the
+packages are [released together](./versions):
 
 ```bash
-npm add -D @cap2ui5/abap2js@0.11.0
+npm add -D @cap2ui5/abap2js
 npx --no-install cap2ui5 abap2js src/zcl_my_app.clas.abap --out srv/apps
 ```
+
+`abap2js` is the one command `cap2ui5` has. 0.10.0 and 0.11.0 also had
+`create`, `add`, `doctor`, `check` and `upgrade`; 0.12.0 removes them — see
+[Upgrade to 0.12](./upgrade-012#the-command-line).
+
+To try the translator without installing anything, the
+[migration page](site:samples/migrate.html) runs the same package in the
+browser: select `.clas.abap` files or a ZIP, and it answers with the modules
+and a report of what it refused. Nothing you select leaves the browser.
 
 It needs `@cap2ui5/cds-plugin` installed in the project: `--no-install` makes
 npx run the `cap2ui5` of the project's `@cap2ui5/abap2js` or fail — never
@@ -173,21 +183,21 @@ What it refuses is typically your business logic — Open SQL to `cds.ql`, a
 field-symbol, a `sy-` field, a `TRY` — and that part you are better placed to
 translate. From 0.8.0 on it translates a table expression
 by index — `itab[ n ]` and `itab[ n ]-component`, the row counted from 1, so
-`itab[ 1 ]` is `itab[0]`; a row by key, `itab[ id = 1 ]`, stays refused — and
-the app-driven `window_bind_tab( )`, whose `total = mv_total` goes by the
-attribute's name. It refuses `window_get_row( )` and `_bind_edit( )`, which
-the interface no longer has. The options and the details of the translation are in the
-[translator README](https://github.com/cap2UI5/cap2UI5/tree/v0.11.0/abap2js).
+`itab[ 1 ]` is `itab[0]`; a row by key, `itab[ id = 1 ]`, stays refused. It
+refuses what the interface no longer has: `_bind_edit( )`, `window_get_row( )`,
+`_event_client( )` and, since 0.9.0, `window_bind_tab( )`. The options and the details of the translation are in the
+[translator README](https://github.com/cap2UI5/cap2UI5/tree/main/abap2js).
 
 How far "line for line" goes is measured, not claimed: the
-[`@cap2ui5/samples`](https://github.com/cap2UI5/samples) package, 0.5.3 on
-npm, follows abap2UI5's samples at 1.151.0: 76 of its 145 samples as cap2UI5
+[`@cap2ui5/samples`](https://github.com/cap2UI5/cap2UI5/tree/main/samples) package
+follows abap2UI5's samples at 1.151.0: 76 of its 145 samples as cap2UI5
 apps — 71 of them written by `abap2js`, five ported by hand (011, 176, 488, 498 and
 503) — and a differential test serves each beside
 its transpiled ABAP original and compares every roundtrip. Add it with
 `npm add -D @cap2ui5/samples`, and each sample starts under its ABAP class
-name — beside a plugin its peer range reaches, see the
-[Quickstart](./getting-started#the-samples).
+name — see the [Quickstart](./getting-started#the-samples). The
+[gallery](site:samples/) shows every sample with its ABAP original beside the
+translation, and runs the original.
 
 ## Next
 

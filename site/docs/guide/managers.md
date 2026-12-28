@@ -2,7 +2,7 @@
 
 Start with a workflow your team knows well. A purchase approval is a useful pilot because you can measure the time to find an order, check its details and record a decision.
 
-[Try the approval demo](https://cap2ui5.github.io/samples/studio.html?tool=agent) · [Run the CAP workshop](https://github.com/cap2UI5/samples-stack/blob/main/WORKSHOPS.md#purchase-approvals)
+[Run the purchase approval workshop](https://github.com/cap2UI5/cap2UI5/blob/main/examples/stack/WORKSHOPS.md#purchase-approvals) · [Browse the samples](site:samples/)
 
 ## Where it fits
 

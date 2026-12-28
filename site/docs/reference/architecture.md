@@ -1,6 +1,6 @@
 # Architecture
 
-[Interactive tutorial and UI5 controls](/guide/workbench) · [Compare sample 494](https://cap2ui5.github.io/samples/?mode=both#494)
+[Compare sample 494 with its ABAP original](site:samples/?mode=both#494)
 
 cap2UI5 does not reimplement abap2UI5. It **hosts** it.
 
@@ -18,7 +18,7 @@ project used to be — see [Where cap2UI5 Comes From](../guide/where-it-comes-fr
       │   ├── cds-plugin.js    mounts the route behind CAP's middlewares
       │   ├── index.cds        cap2ui5.Drafts
       │   ├── index.js         defineApp, defineExit, t, z2ui5_cl_ui5_view_builder,
-      │   │                    z2ui5_if_client, defineScreen
+      │   │                    z2ui5_if_client, purgeDrafts
       │   └── lib/
       │       ├── define-app.js    a JS class → something the runtime can call,
       │       │                    and the client main( ) receives
@@ -31,8 +31,8 @@ project used to be — see [Where cap2UI5 Comes From](../guide/where-it-comes-fr
       ├── @cap2ui5/agent         optional MCP endpoint and cap2ui5.AgentLog
       └── @abap2ui5/node-runtime  abap2UI5 itself, one exact release
           ├── srv/               the entry point a Node host boots through:
-          │                      initialize( ), exclusive( ), withSession( ),
-          │                      compress( )
+          │                      initialize( ), run( ), exclusive( ),
+          │                      outside( ), withSession( ), compress( )
           ├── output/            upstream's ABAP, downported + transpiled —
           │                      it serves the page and the UI5 frontend
           │                      bundle, from the same commit
@@ -63,7 +63,8 @@ POST /rest/root/z2ui5
   ├─ cds.middlewares.before        ← context, auth: cds.context.user now exists
   ├─ guard                         ← cds.requires.cap2ui5.roles, before the body is read
   ├─ express.raw                   ← up to body_parser.limit, 10 MB by default
-  └─ cl_express_icf_shim.run       ← upstream's own express adapter
+  └─ run( )                        ← the runtime's entry point: upstream's
+        │                             own express adapter
         │
         ├─ load the draft          ← ZCL_CDS_DRAFT_STORE → cap2ui5.Drafts
         ├─ rebuild the app instance
@@ -83,6 +84,14 @@ than patches:
 
 Both default to upstream's original code paths, so an SAP system behaves exactly
 as before.
+
+From 0.12.0 on (**not released yet**) the plugin reaches all of this through
+the runtime's **host contract** and nothing else: the runtime says which shape
+its host exports have (`HOST_API`), takes the draft store and the serializer
+as options of `initialize( )`, and offers one request as `run( )`. The plugin
+asks for that number once, at boot, and refuses a runtime that speaks another
+version. Up to 0.11.0 it imported the runtime's transpiled modules to install
+the two seams and to call the express adapter itself.
 
 ## `defineApp` — the part that earns its keep
 
@@ -113,7 +122,7 @@ is to fail there rather than on the wire.
 
 | | guarded by |
 |---|---|
-| what the **transpiler emits** — the statics, the boxes, the `$` naming | `abi-gate.test.mjs`: every touchpoint named and checked against a class the transpiler itself produced |
+| what the **transpiler emits** — the statics, the boxes, the `$` naming | `abi-gate.test.mjs`: every touchpoint named and checked against a class the transpiler itself produced. Registering a class goes through `plugin/lib/abi.js`, which from 0.12.0 on takes the runtime's own functions for it |
 | **`@sap/cds` internals** — above all `cds.middlewares.before`, which is a *mixed* array of functions and `{factory}` objects | `cap-abi.test.mjs`: the chain read per auth kind, asserting the auth middleware is a plain function and the rest are inert |
 
 Both are verified to discriminate: break the thing they pin, and they go red

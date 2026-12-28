@@ -1,25 +1,52 @@
 import { defineConfig } from 'vitepress'
+import { DOCS_BASE, DOCS_URL, SITE_LINK, sitePath } from '../../scripts/site.mjs'
 
-// Where the site is actually served from. Link previews (LinkedIn, Slack,
-// WhatsApp, X) only accept ABSOLUTE urls in og:image — a relative
-// "/docs/logo.jpeg" is silently dropped and the preview falls back to the
-// grey placeholder card.
-const SITE_URL = 'https://cap2ui5.github.io/docs'
-const OG_IMAGE = `${SITE_URL}/logo.jpeg`
+// Where the site is served is not written here: scripts/site.mjs reads
+// SITE_BASE (the path of the whole published site, "/" by default) and
+// SITE_ORIGIN from the environment. This documentation is at <SITE_BASE>docs/,
+// the landing page at <SITE_BASE>, the samples gallery at <SITE_BASE>samples/
+// - the repository's scripts/build-site.mjs puts the three together.
+//
+// Link previews (LinkedIn, Slack, WhatsApp, X) only accept ABSOLUTE urls in
+// og:image — a relative "/docs/logo.jpeg" is silently dropped and the preview
+// falls back to the grey placeholder card. Hence DOCS_URL.
+const OG_IMAGE = `${DOCS_URL}/logo.jpeg`
+
+// A link from the navigation to another part of the same site. VitePress
+// puts `base` in front of every path that starts with "/", so a path outside
+// the documentation is written relative to it: "/../samples/" becomes
+// "<SITE_BASE>docs/../samples/", which a browser asks for as
+// "<SITE_BASE>samples/". `target: '_self'` keeps VitePress' router, which
+// knows only the documentation's pages, from answering it with a 404.
+const outside = (text, path) => ({ text, link: '/../' + path, target: '_self' })
+
+/** `[the gallery](site:samples/)` in a page: a link to the published site
+ *  outside the documentation, resolved against SITE_BASE here. verify-refs
+ *  refuses the host name written out, so this is the only way to link there. */
+function siteLinks(md) {
+  const link = md.renderer.rules.link_open
+  md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+    const token = tokens[idx]
+    const href = token.attrGet('href')
+    if (!href || !SITE_LINK.test(href)) return link(tokens, idx, options, env, self)
+    token.attrSet('href', sitePath(href))
+    token.attrSet('target', '_self')
+    return self.renderToken(tokens, idx, options)
+  }
+}
 
 export default defineConfig({
   title: 'cap2UI5',
   description: 'Bringing the abap2UI5 concept to CAP / Node.js — server-driven UI5 apps written in pure JavaScript',
   lang: 'en-US',
-  base: '/docs/',
+  base: DOCS_BASE,
   cleanUrls: true,
   lastUpdated: true,
 
-  // Absolute URLs in sitemap.xml, same host as SITE_URL above — a search
-  // engine reads the file from the deployed origin, so a relative base is
-  // not enough to name a page.
+  // Absolute URLs in sitemap.xml — a search engine reads the file from the
+  // deployed origin, so a relative base is not enough to name a page.
   sitemap: {
-    hostname: `${SITE_URL}/`
+    hostname: `${DOCS_URL}/`
   },
 
   ignoreDeadLinks: [
@@ -30,16 +57,17 @@ export default defineConfig({
   markdown: {
     languageAlias: {
       cds: 'js'
-    }
+    },
+    config: siteLinks
   },
 
   head: [
-    ['link', { rel: 'icon', type: 'image/jpeg', href: '/docs/logo.jpeg' }],
-    ['link', { rel: 'apple-touch-icon', href: '/docs/logo.jpeg' }],
+    ['link', { rel: 'icon', type: 'image/jpeg', href: `${DOCS_BASE}logo.jpeg` }],
+    ['link', { rel: 'apple-touch-icon', href: `${DOCS_BASE}logo.jpeg` }],
     ['meta', { name: 'theme-color', content: '#d03c4a' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'cap2UI5' }],
-    ['meta', { property: 'og:url', content: `${SITE_URL}/` }],
+    ['meta', { property: 'og:url', content: `${DOCS_URL}/` }],
     ['meta', { property: 'og:title', content: 'cap2UI5 — Server-driven UI5 for CAP' }],
     ['meta', { property: 'og:description', content: 'Build full UI5 applications from your CAP backend in JavaScript — no separate frontend project, no XML hand-crafting.' }],
     ['meta', { property: 'og:image', content: OG_IMAGE }],
@@ -58,29 +86,22 @@ export default defineConfig({
     siteTitle: 'cap2UI5',
 
     nav: [
-      { text: 'Stable · 0.11.0', items: [{ text: 'Versions and archive', link: '/guide/versions' }, { text: 'Next API', link: '/api/generated#next' }] },
       { text: 'Guide', items: [
-        { text: 'Tutorial and controls', link: '/guide/workbench' },
         { text: 'For developers', link: '/guide/getting-started' },
         { text: 'For managers', link: '/guide/managers' },
         { text: 'For architects', link: '/guide/architects' },
-        { text: 'Browser tools', link: '/guide/tools' }
+        { text: 'Versions', link: '/guide/versions' }
       ] },
       { text: 'Examples', link: '/examples/hello-world' },
       { text: 'API', link: '/api/client' },
       { text: 'Reference', link: '/reference/architecture' },
+      outside('Samples', 'samples/'),
       {
-        text: 'Tools',
+        text: 'More',
         items: [
-          { text: 'Project home', link: 'https://cap2ui5.github.io/' },
-          { text: 'Samples', link: 'https://cap2ui5.github.io/samples/' },
-          { text: 'Layout Editor', link: 'https://cap2ui5.github.io/samples/studio.html?tool=layout' },
-          { text: 'ABAP migration', link: 'https://cap2ui5.github.io/samples/migrate.html' },
-          { text: 'AI App Builder', link: 'https://cap2ui5.github.io/samples/studio.html?tool=builder' },
-          { text: 'AI Agent', link: 'https://cap2ui5.github.io/samples/studio.html?tool=agent' },
-          { text: 'Playground', link: 'https://cap2ui5.github.io/samples/lab.html' },
+          outside('Project home', ''),
+          outside('ABAP migration', 'samples/migrate.html'),
           { text: 'GitHub (cap2UI5)',     link: 'https://github.com/cap2UI5/cap2UI5' },
-          { text: 'GitHub (docs)',        link: 'https://github.com/cap2UI5/docs' },
           { text: 'abap2UI5',             link: 'https://github.com/abap2UI5/abap2UI5' }
         ]
       }
@@ -91,18 +112,17 @@ export default defineConfig({
         {
           text: 'Getting Started',
           items: [
-            { text: 'From example to deployment', link: '/guide/delivery' },
-            { text: 'Upgrade to 0.11', link: '/guide/upgrade-011' },
-            { text: 'Tutorial and controls', link: '/guide/workbench' },
             { text: 'What is cap2UI5?',            link: '/guide/what-is-cap2ui5' },
-            { text: 'For managers', link: '/guide/managers' },
-            { text: 'For architects', link: '/guide/architects' },
-            { text: 'Browser tools', link: '/guide/tools' },
             { text: 'Why cap2UI5?',                link: '/guide/why-cap2ui5' },
             { text: 'Quickstart',                  link: '/guide/getting-started' },
-            { text: "TypeScript", link: "/guide/typescript" },
-            { text: "Choose a UI approach", link: "/guide/choose" },
-            { text: 'Project Structure',           link: '/guide/project-structure' }
+            { text: 'TypeScript',                  link: '/guide/typescript' },
+            { text: 'Project Structure',           link: '/guide/project-structure' },
+            { text: 'From example to deployment',  link: '/guide/delivery' },
+            { text: 'Versions',                    link: '/guide/versions' },
+            { text: 'Upgrade to 0.12',             link: '/guide/upgrade-012' },
+            { text: 'For managers',                link: '/guide/managers' },
+            { text: 'For architects',              link: '/guide/architects' },
+            { text: 'Choose a UI approach',        link: '/guide/choose' }
           ]
         },
         {
@@ -162,7 +182,7 @@ export default defineConfig({
           text: 'API Reference',
           items: [
             { text: 'client — z2ui5_if_client', link: '/api/client' },
-            { text: 'Stable and Next signatures', link: '/api/generated' },
+            { text: 'Plugin API signatures', link: '/api/generated' },
             { text: 'App Interface',        link: '/api/app-interface' }
           ]
         }
@@ -196,7 +216,7 @@ export default defineConfig({
     },
 
     editLink: {
-      pattern: 'https://github.com/cap2UI5/docs/edit/main/docs/:path',
+      pattern: 'https://github.com/cap2UI5/cap2UI5/edit/main/site/docs/:path',
       text: 'Edit this page on GitHub'
     }
   }

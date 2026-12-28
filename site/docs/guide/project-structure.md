@@ -86,11 +86,15 @@ same one:
 ```json
 {
   "cap2ui5": { "apps": "srv/apps" },
-  "peerDependencies": { "@cap2ui5/cds-plugin": "^0.11.0" }
+  "peerDependencies": { "@cap2ui5/cds-plugin": "^0.12.0" }
 }
 ```
 
-The example targets plugin 0.9.x. A package tested on multiple plugin minors can declare a union of ranges. See the [samples compatibility note](./getting-started).
+The range names the plugin's minor the package is built and tested with —
+while the version starts with 0, a minor release may break the API. 0.12.0 is
+**not released yet**; for the newest release on npm the line reads `^0.11.0`.
+`@cap2ui5/samples` itself needs no such thought: it is released with the
+plugin, under the same version.
 
 The plugin finds such packages the way CAP finds its plugins: among the
 project's `dependencies`, and outside production among its `devDependencies`
@@ -115,10 +119,12 @@ cannot drift from abap2UI5 — see [Architecture](../reference/architecture).
 
 ::: info The repository is not the product
 [`cap2UI5/cap2UI5`](https://github.com/cap2UI5/cap2UI5) holds `plugin/` (the
-package), `agent/` and `abap2js/` (optional packages), `examples/bookshop` (a project that uses it) and `runtime/` (a
-stand-in for `@abap2ui5/node-runtime` that the repository's own tests build
-from upstream). You consume the packages from npm; you do not clone the
-repository — unless you are working on cap2UI5 itself.
+package), `agent/`, `abap2js/` and `samples/` (optional packages),
+`examples/bookshop` and `examples/stack` (projects that use it), this
+documentation and `runtime/` (a stand-in for `@abap2ui5/node-runtime` that the
+repository's own tests fill from upstream) — [The Ecosystem](./ecosystem) has
+the list. You consume the packages from npm; you do not clone the repository —
+unless you are working on cap2UI5 itself, or want to run one of its examples.
 :::
 
 ## Next

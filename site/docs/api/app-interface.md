@@ -15,8 +15,9 @@ For scheduled cleanup, import [`purgeDrafts`](../reference/database#purgedrafts)
 from `@cap2ui5/cds-plugin` and [`purgeAgentLog`](../guide/agents#retention)
 from `@cap2ui5/agent`.
 
-For an alternative with typed state, request-local dependencies, a view and
-named event handlers, see the [`defineScreen` example](https://github.com/cap2UI5/cap2UI5/blob/v0.11.0/examples/bookshop/srv/apps/books.js).
+`defineApp` is the one way to write an app. 0.9.0 to 0.11.0 also had
+`defineScreen`, and from 0.10.0 a `control( )` helper; 0.12.0 removes both — see
+[Upgrade to 0.12](../guide/upgrade-012#definescreen-becomes-defineapp).
 
 ## `defineApp(name, class, opts?)`
 
@@ -64,7 +65,7 @@ The wrapper awaits it either way.
 
 Every field with an initial value is kept in the draft and survives the
 roundtrip. It reaches the browser only once the app **binds** it —
-`_bind()`, `_bind_path()`, `window_bind_tab()`, a component or a cell — and from
+`_bind()`, `_bind_path()`, a component or a cell — and from
 then on it stays bound, as the framework does for an ABAP app. So a field no
 view shows is neither sent to the browser nor taken back from it; there is no
 `PROTECTED SECTION` to hide it, and none is needed. A field the plugin cannot
@@ -165,7 +166,7 @@ to — `mr_tab = t.ref(t.table({ id: 0, text: "" }))`, or `t.ref("start")` with
 an initial value. The constructor creates the data, and inside `main( )` the
 field reads and writes as that data, ABAP's `mr_tab->*`. It is bound
 dereferenced, as `_bind( mr_tab->* )` binds it: `client._bind("mr_tab->*")`
-answers `{/MR_TAB/*}`, and `window_bind_tab( )` takes `"mr_tab->*"` as `val`.
+answers `{/MR_TAB/*}`.
 The browser's edits come back at that node, and the draft keeps the data
 behind the reference. A reference bound without `->*`, and a component of the
 data behind one, are refused.

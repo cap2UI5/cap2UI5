@@ -24,4 +24,4 @@ Follow [one round trip](../reference/protocol) through the [runtime architecture
 
 ## Choose a boundary
 
-Use [Fiori elements](./vs-fiori-elements) when metadata describes most screens. Prefer freestyle UI5 for rich local interactions. Consider [abap2UI5](./vs-abap2ui5) when application logic belongs on an ABAP system. For custom workflows owned by a CAP team, try the [integration exercises](./tools) and measure the round-trip cost.
+Use [Fiori elements](./vs-fiori-elements) when metadata describes most screens. Prefer freestyle UI5 for rich local interactions. Consider [abap2UI5](./vs-abap2ui5) when application logic belongs on an ABAP system. For custom workflows owned by a CAP team, try the [integration workshops](https://github.com/cap2UI5/cap2UI5/blob/main/examples/stack/WORKSHOPS.md) in `examples/stack` and measure the round-trip cost.

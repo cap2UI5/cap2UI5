@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Documentation for the cap2UI5 framework",
-  "homepage": "https://cap2ui5.github.io/docs/",
+  "description": "The documentation of cap2UI5 (VitePress), checked against the checkout it is in",
+  "homepage": "https://cap2ui5.github.io/cap2UI5/docs/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cap2UI5/cap2UI5.git",

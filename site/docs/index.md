@@ -19,8 +19,9 @@ hero:
       text: For architects
       link: /guide/architects
     - theme: alt
-      text: Browser tools
-      link: /guide/tools
+      text: Samples
+      link: /../samples/
+      target: _self
     - theme: alt
       text: What is cap2UI5?
       link: /guide/what-is-cap2ui5

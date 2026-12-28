@@ -1,6 +1,6 @@
 # API: `client` — `z2ui5_if_client`
 
-[Interactive tutorial and UI5 controls](/guide/workbench) · [Compare sample 494](https://cap2ui5.github.io/samples/?mode=both#494)
+[Compare sample 494 with its ABAP original](site:samples/?mode=both#494)
 
 The single argument `main` receives. It is abap2UI5's `z2ui5_if_client`, by
 its own method names: `client->check_app_prev_stack( )` is
@@ -25,9 +25,10 @@ Two rules for every method:
   `await client.get_app(id)` and `await client.app_state_get_href()`.
   Commands are replayed in order after `main` returns.
 
-::: info Plugin 0.9.0
-The stable plugin hosts runtime `1.152.0`. See the
-[upgrade notes](../reference/configuration#upgrade-09) for breaking changes.
+::: info Which interface this is
+The client is the `z2ui5_if_client` of the runtime release the plugin pins —
+see [Versions](../guide/versions). What a runtime release changed in it is in
+the [upgrade notes](../reference/configuration#upgrade-09).
 :::
 
 ## Lifecycle and queries
@@ -170,106 +171,38 @@ runtime from before transitions existed — the one plugin 0.3.x pins —
 `client.cs_transition` is `undefined` and a `view_display( )` that sets
 `transition` throws, naming the runtime, instead of silently doing nothing.
 
-## The windowed table
+## Paging a large result {#paging}
 
-`window_bind_tab( )` binds a **large** result to a list control that the
-**app** loads a window of rows at a time — the way an OData service answers
-`$skip`, `$top`, `$orderby` and `$filter`.
-
-::: warning Redesigned with 0.8.0
-This section describes plugin 0.8.0 on runtime `1.151.0`. In 0.6.0 and 0.7.0
-(runtime 1.149.0) the windowed table was the framework's:
-`window_bind_tab({ val, window, t_sort, t_filter })` sorted, filtered and
-counted on the server, the next window came without `main( )`
-running, and `window_get_row( )` mapped a row of the browser to a row of the
-table. With 0.8.0 that is a breaking change: `t_sort` and `t_filter` are no
-parameters any more, `total` and `event` are required, and
-`window_get_row( )` is gone.
-:::
-
-| | |
-|---|---|
-| `client.window_bind_tab({ val, total, event, window })` | the binding of a table field for a list control's `items` or `rows`, as `_bind( )` answers it |
-
-| parameter | |
-|---|---|
-| `val` | the **name** of the table field that holds the rows loaded so far, in the order the browser shows them. A [`t.ref( )`](./app-interface#a-data-reference) to a table is named `"mr_tab->*"` |
-| `total` | how many rows there are in all: a number, or the **name** of a number field — the framework then reads the field anew for every response |
-| `event` | the app's event the list binding's requests arrive as |
-| `window` | the rows the browser asks for at a time, 100 unless set |
-
-When the list needs more rows, or one of its columns is sorted or filtered,
-`main( )` runs with the event the bind named and the request in
-`client.get().r_event_data`:
-
-| `r_event_data` | |
-|---|---|
-| `path` | the model path of the table, `/ROWS` |
-| `reason` | a `client.cs_window_reason` value: `more`, `sort` or `filter` (`MORE`, `SORT`, `FILTER`) |
-| `skip` | the rows the browser holds — for `MORE`, where to go on; `0` otherwise |
-| `top` | the rows the browser wants now |
-| `t_sort` | `[{ path, descending }]` — the first sorter that tells two rows apart decides |
-| `t_filter` | `[{ group, path, operator, value1, value2 }]` — the conditions of one `group` are ORed, the groups ANDed. `operator` is a `sap.ui.model.FilterOperator` name |
-
-`path` in a sorter or a condition is the column as the model spells it, upper
-case.
+A roundtrip carries the app's whole bound model, so a table field holds the
+rows the screen shows, not the result. The app pages: it binds one page with
+`_bind( )` and reads the next on an ordinary event — as a `SELECT` with an
+offset and a limit.
 
 ```js
-rows  = t.table({ id: 0, name: "", price: t.packed(9, 2) });   // the rows loaded so far
-total = 0;                                                     // how many there are in all
+books  = t.table({ title: "", author: "" });   // one page
+offset = 0;
 
 async main(client) {
-  if (client.check_on_event("ROWS")) {
-    const { reason, skip, top, t_sort } = client.get().r_event_data;
-    const more = await SELECT.from(Books).orderBy(…t_sort).limit(top, skip);
-    this.rows = reason === client.cs_window_reason.more ? [...this.rows, ...more] : more;
-  } else if (client.check_on_event("PRESS")) {
-    // the rows ARE what the browser shows: "/ROWS/5" is this.rows[5]
-    const row = this.rows[Number(client.get_event_arg(1).split("/").pop())];
-    …
-  } else if (client.check_on_navigated()) {
-    client.view_display(`… <Table growing="true"
-      items="${client.window_bind_tab({ val: "rows", total: "total", event: "ROWS", window: 50 })}"> …`);
+  if (client.check_on_navigated()) {
+    client.view_display(`… <Table items="${client._bind("books")}"> …
+      <Button text="Next" press="${client._event("NEXT")}"/> …`);
+  } else if (client.check_on_event("NEXT")) {
+    this.offset += 50;
+    this.books = await SELECT.from(Books).orderBy("title", "ID").limit(50, this.offset);
   }
 }
 ```
 
-The [bookshop example](https://github.com/cap2UI5/cap2UI5/tree/v0.11.0/examples/bookshop)
-shows explicit paging with a search term and a database query.
+[`examples/bookshop/srv/apps/books.js`](https://github.com/cap2UI5/cap2UI5/blob/main/examples/bookshop/srv/apps/books.js)
+is that in full: a search term kept on the server, a count, `Previous` and
+`Next`, read through the service.
 
-- **The framework neither sorts nor filters nor counts.** The app answers a
-  request as a `SELECT` with `ORDER BY`, `WHERE`, an offset and a limit would,
-  and keeps the sort and the filter in force itself — a `MORE` request
-  carries none.
-- **No view is rendered for a window request.** The event sets the rows — and
-  `total`, where it is a field's name — and returns; the model carries the
-  new window.
-- **A position is the array index.** The rows are what the browser shows, so
-  the index of a binding path an event hands over — `/ROWS/5` — is the index
-  of the row. That is what `window_get_row( )` was for, and why it is gone.
-- **`total` by name.** ABAP passes the attribute, `total = mv_total`, and the
-  framework reads it anew for every response. A JavaScript value cannot carry
-  that reference, so the field goes by its name, as for `_bind( )`. A number
-  is the value of this render, as `total = lines( lt_all )` is in ABAP.
-- The window's state is in the model beside the rows, under
-  `/__WINDOW/<PATH>` — `TOTAL`, `COUNT` (the rows loaded), `SIZE` and `EVENT`.
-- For a table that is a component of a structure, the binding is a placeholder
-  until `main( )` returns, as with `_bind( )`.
-- A `val` that is no table field, a `total` that is neither a number nor the
-  name of a number field, an empty `event`, a `window` that is no number and
-  a parameter the method no longer has (`t_sort`) are refused, naming the
-  choices.
-
-::: info What is measured here
-With cap2UI5 at 0.8.0, before its release, on the published `@abap2ui5/node-runtime`
-`1.151.0`, on the wire only: the first answer of the example app carried 50
-of its 300 rows, `items="{/ROWS}"` and
-`"__WINDOW": { "ROWS": { "COUNT": 50, "EVENT": "ROWS", "SIZE": 50, "TOTAL": 300 } }`,
-and the example's `window.test.mjs` passed — more rows, a sort and a filter
-from the list, an edit in a sorted window, a table inside a structure and the
-refusals. **Not run for this page: a browser.** The measurements this box held
-for 0.6.0 — a growing `sap.m.Table` in a headless browser — were of the old,
-framework-driven table and do not carry over.
+::: warning `window_bind_tab( )` is gone since 0.9.0
+0.6.0 to 0.8.0 had abap2UI5's windowed table, `client.window_bind_tab( )` —
+framework-driven in 0.6.0 and 0.7.0 (with `window_get_row( )`), app-driven in
+0.8.0. abap2UI5 removed it after 1.152.0, and the client follows the
+interface since plugin 0.9.0: a call fails as a call to any name the client
+does not have. Page in the app, as above.
 :::
 
 ## Messages
@@ -325,8 +258,8 @@ the browser, which was not run for this page.
 
 ## Constants
 
-`client.cs_event`, `client.cs_view`, `client.cs_nav_mode`, `client.cs_device`,
-`client.cs_transition` and — since 0.8.0 — `client.cs_window_reason` are the interface's constant structures, read from
+`client.cs_event`, `client.cs_view`, `client.cs_nav_mode`, `client.cs_device`
+and `client.cs_transition` are the interface's constant structures, read from
 the runtime — a constant upstream adds is one the client has. The same are
 exported as
 `z2ui5_if_client`, as an ABAP app reads them:
@@ -362,7 +295,8 @@ argument itself.
 ### Removed with 0.9.0
 
 Replace `client._event_client(…)` with `client.follow_up_action({ val, view, t_arg })`
-in view attributes.
+in view attributes. `client.window_bind_tab(…)` is gone as well — see
+[Paging a large result](#paging).
 
 ### Removed with 0.8.0 {#removed-with-0-8-0}
 
@@ -374,7 +308,7 @@ has. abap2UI5 `1.151.0` took these away, so with plugin 0.8.0 a call fails
 |---|---|
 | `_bind_edit()` | `_bind()`, with the same parameters — it was `_bind()` under another name |
 | `view_model_update()`, `popup_model_update()`, `popover_model_update()`, `nest_view_model_update()`, `nest2_view_model_update()` | nothing: delete the call. They did nothing; changed bound data is pushed on its own |
-| `window_get_row()` | the array index — see [The windowed table](#the-windowed-table) |
+| `window_get_row()` | nothing: it belonged to the windowed table, which is gone since 0.9.0 — see [Paging a large result](#paging) |
 
 The names of cap2UI5 0.1.0 (`c.isDisplay`, `c.bind()`, `c.navTo()` …) throw
 an error naming the method that replaces each, rather than answering

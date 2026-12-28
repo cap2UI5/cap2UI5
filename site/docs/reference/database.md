@@ -210,7 +210,7 @@ Review schema changes before removing the dependency.
 
 Rows older than `agent.retention` days — 90 unless set, `0` or `false` for
 never — are deleted on the way of an agent call, at most once an hour per
-process and tenant. `purgeAgentLog( { days } )`, exported by `@cap2ui5/agent` in 0.9.0, runs the same `DELETE` from a job of your own. Both are described under
+process and tenant. `purgeAgentLog( { days } )`, exported by `@cap2ui5/agent` since 0.9.0, runs the same `DELETE` from a job of your own. Both are described under
 [Retention](../guide/agents#retention) on the agent page.
 
 ## Your own tables
