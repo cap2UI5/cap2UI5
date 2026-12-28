@@ -22,3 +22,4 @@ test/project/screenshots/
 # scratch projects add.test.mjs writes (removed after the run)
 test/project/test/fixtures/.add-*
 _site/
+.abap2UI5-samples/
