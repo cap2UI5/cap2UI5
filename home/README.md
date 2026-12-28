@@ -1,12 +1,14 @@
-# cap2UI5.github.io
+# home/ - the landing page
 
-Serve this directory over HTTP, for example with `python3 -m http.server 8000 --bind 127.0.0.1`.
-Open the root URL and check the greeting, JavaScript download and the three guide links.
-The preview loads OpenUI5 from the SAP CDN. The iframe maps the bare plugin
-import to a four-operation demonstration adapter so the example remains
-downloadable as a plain CAP app. The playground is deployed by cap2UI5/samples.
+The page at the root of the published site. Static: `scripts/build-site.mjs`
+copies it into the site and fills in `__VERSION__` (the packages' version),
+`__SAMPLES__` (how many samples the package has) and `__SAMPLES_PIN__` (the
+commit of abap2UI5/samples the samples were translated from). `portal.css`
+and `portal.js` are the bar every page of the site carries; the gallery and
+the documentation take them from here.
 
-Run `node --test` for the landing page and approval simulation. The simulation
-uses fixed values in orders.js and never connects to a service. orders.mp4
-shows seven screens from samples-stack with local mocks. Recheck the video,
-reset button and navigation at phone and desktop widths after UI changes.
+The running frame is abap2UI5's browser playground with the ABAP original of
+a sample - the real framework. Nothing on this page imitates the framework's
+client; see `samples/README.md` for why.
+
+Run `node --test` in this directory for the page's checks.

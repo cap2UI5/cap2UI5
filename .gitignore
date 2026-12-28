@@ -6,6 +6,7 @@ runtime/output/
 runtime/setup/
 runtime/downport/
 runtime/srv/
+runtime/LICENSE
 .upstream/
 # abap2UI5/protocol, checked out for scripts/conformance.mjs (which installs into it)
 .protocol/

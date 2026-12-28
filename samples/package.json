@@ -51,7 +51,6 @@
     "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.4",
-    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.5",
     "@lezer/javascript": "^1.5.8",
@@ -61,10 +60,7 @@
     "esbuild": "0.28.2",
     "fast-xml-parser": "^5.11.1",
     "fflate": "^0.8.4",
-    "playwright": "1.66.1",
-    "quickjs-emscripten": "0.32.0",
-    "typescript-browser": "npm:typescript@5.9.3",
-    "typescript": "7.1.2"
+    "playwright": "1.66.1"
   },
   "scripts": {
     "start": "cds-serve",
@@ -74,10 +70,9 @@
     "check:generated": "node scripts/generate.mjs --check",
     "originals": "node scripts/originals.mjs",
     "differential": "node scripts/originals.mjs && node --test test/differential.mjs",
-    "consumer-test": "node scripts/consumer-test.mjs",
     "gallery:build": "node scripts/gallery.mjs --static",
     "gallery": "node scripts/gallery.mjs && cds-serve",
-    "test:lab": "node test/lab.mjs"
+    "test:gallery": "node test/gallery.mjs"
   },
   "cds": {
     "requires": {

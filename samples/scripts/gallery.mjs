@@ -1,4 +1,3 @@
-import {typescript} from "./typescript.mjs";
 import {build} from "esbuild";
 import {fileURLToPath} from "node:url";
 import fs from "node:fs";
@@ -27,24 +26,20 @@ const groups = [
 const out = "app/playground";
 fs.mkdirSync(out,{recursive:true});
 fs.cpSync("gallery",out,{recursive:true});
+// the bar every page of the site carries: one source, home/ (the landing page)
+for (const f of ["portal.css","portal.js"]) fs.copyFileSync("../home/"+f,out+"/"+f);
 execFileSync(process.execPath,["scripts/coverage.mjs"],{stdio:"inherit"});
 await (await import("./browser-translator.mjs")).translator(out);
 const files = fs.readdirSync("srv/apps").filter(n => /^z2ui5_cl_smp_app_\d+\.js$/.test(n)).sort();
 const read = f => fs.readFileSync("srv/apps/"+f,"utf8");
 const manifest = {
   private:true, type:"module", scripts:{ start:"cds-serve" },
-  dependencies:{"@sap/cds":"^10","@cap-js/sqlite":"^3","@cap2ui5/cds-plugin":JSON.parse(fs.readFileSync("package.json")).devDependencies["@cap2ui5/cds-plugin"]},
+  dependencies:{"@sap/cds":"^10","@cap-js/sqlite":"^3","@cap2ui5/cds-plugin":"^"+JSON.parse(fs.readFileSync("package.json")).version},
   cds:{requires:{db:{kind:"sqlite",credentials:{url:":memory:"}}}}
 };
-fs.writeFileSync(out+"/starter.json", JSON.stringify(manifest));
 fs.copyFileSync("LICENSE",out+"/LICENSE.txt");
 fs.writeFileSync(out+"/ABAP-LICENSE.txt",git("show",pin+":LICENSE"));
-fs.copyFileSync(fileURLToPath(import.meta.resolve("@jitl/quickjs-wasmfile-release-sync/wasm")),out+"/emscripten-module.wasm");
-await build({entryPoints:["scripts/batch.js","scripts/translated.js","scripts/project.js","scripts/abap.js","scripts/syntax.js","scripts/lab.js","scripts/worker.js"],bundle:true,format:"esm",outdir:out,minify:true,legalComments:"linked"});
-// Reduce the module fan-out on the browser tools route. Keep the generated
-// record class readable, including when exported from the built site.
-await build({entryPoints:["gallery/studio.js"],bundle:true,format:"esm",outdir:out,
-  external:["./abap.js","./translated.js","./project.js","./syntax.js"]});
+await build({entryPoints:["scripts/batch.js","scripts/abap.js","scripts/syntax.js"],bundle:true,format:"esm",outdir:out,minify:true,legalComments:"linked"});
 const catalog = [];
 await cds.plugins;
 assert.equal(cds.env.requires.db.kind,"sqlite");
@@ -69,17 +64,18 @@ try {
       "LICENSE":fs.readFileSync("LICENSE"), "ABAP-LICENSE":strToU8(git("show",pin+":LICENSE")),
       ["original/"+stem+".clas.abap"]:strToU8(abap)
     };
-    for(const f of files) if(f===file || js.includes(f.slice(0,-3).toUpperCase())) project["srv/apps/"+f]=strToU8(read(f));
+    // the other samples this one calls: in the ZIP, and - as ABAP - beside it
+    // when the gallery runs the original in abap2UI5's playground
+    const uses=files.filter(f=>f!==file && js.includes(f.slice(0,-3).toUpperCase())).map(f=>f.slice(0,-3));
+    for(const f of [file,...uses.map(u=>u+".js")]) project["srv/apps/"+f]=strToU8(read(f));
     const zip = zipSync(project);
     assert.deepEqual(unzipSync(zip)["srv/apps/"+file],strToU8(js));
     fs.writeFileSync(out+"/"+id+".zip",zip);
-    fs.writeFileSync(out+"/"+id+".json",JSON.stringify({js,ts:typescript(js),abap,xml,model:r.json.MODEL||{}}));
+    fs.writeFileSync(out+"/"+id+".json",JSON.stringify({js,abap}));
     const controls=[...new Set(Array.from(xml.matchAll(/<(?:[\w.]+:)?([A-Z]\w*)\b/g),m=>m[1]))].sort();
     const level=js.length<3000?"Starter":js.length<6000?"Intermediate":"Advanced";
-    const interactive=["050","382","493","494","516","519"].includes(id);
-    const partial=/<z2ui5:|core:require="[^"]*z2ui5\/model\/formatter|<template:/.test(xml);
     const screen=fs.existsSync("gallery/screens/"+id+".jpg");
-    catalog.push({id,app,group,title,keys,summary,controls,level,interactive,screen,partial});
+    catalog.push({id,app,group,title,keys,summary,controls,level,screen,uses});
   }
   assert.equal(new Set(catalog.map(x=>x.id)).size,files.length);
   fs.writeFileSync(out+"/catalog.json",JSON.stringify({pin,catalog,live:!process.argv.includes("--static")}));

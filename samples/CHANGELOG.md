@@ -6,8 +6,27 @@ versions [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- Inspect submitted values and model changes for the last 50 events. Test four more interactive samples.
-- Include JSON and HTML migration reports and link scrolling between source editors.
+### Changed
+
+- **One repository, one version.** The samples moved into
+  [cap2UI5/cap2UI5](https://github.com/cap2UI5/cap2UI5) as `samples/` and are
+  released with the plugin, the translator and the agent package under one
+  number. The package needs the plugin of its own version (`^0.12.0`); the
+  list of supported plugin minors is gone with the separate release.
+- **Run in the gallery is the real framework.** On the published site, Run
+  starts the sample's ABAP original in abap2UI5's browser playground - the
+  transpiled framework in the page; served by `npm run gallery`, it is the
+  JavaScript app on a CAP server, as before.
+- Migration reports come as JSON and HTML in the translator page's ZIP.
+
+### Removed
+
+- The code lab (`lab.html`), the browser studio (`studio.html`: layout editor,
+  app builder, agent and integration demos), the static first-screen preview
+  and the TypeScript downloads. They ran apps on a QuickJS worker with a
+  hand-written client and view builder - a second implementation of the
+  framework's interface. An app that ran there proved nothing about CAP.
+  Free-form JavaScript runs in a CAP project; every sample's ZIP is one.
 
 ## [0.5.3] - 2026-12-22
 

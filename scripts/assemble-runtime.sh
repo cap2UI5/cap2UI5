@@ -37,4 +37,7 @@ fi
 rm -rf "$RT/output" "$RT/setup" "$RT/downport" "$RT/srv" "$RT/webapp"
 for d in output setup downport srv; do cp -r "$TMP/package/$d" "$RT/$d"; done
 cp "$TMP/package/package.json" "$RT/package.json"
+# the licence too: the samples gallery ships the translator with the runtime's
+# ABAP sources in it, and names the licence they come under
+cp "$TMP/package/LICENSE" "$RT/LICENSE"
 echo "runtime/ assembled from $FROM: @abap2ui5/node-runtime $(node -p "require('$RT/package.json').version")"

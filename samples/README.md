@@ -1,10 +1,6 @@
 # cap2UI5 samples
 
-[![Tests](https://github.com/cap2UI5/samples/actions/workflows/test.yml/badge.svg)](https://github.com/cap2UI5/samples/actions/workflows/test.yml)
-
-[Open the code lab](https://cap2ui5.github.io/samples/lab.html) · [Browse 76 projects](https://cap2ui5.github.io/samples/)
-
-Open any sample in the playground. Try 493, 494 or the TypeScript counter and inspect events, XML, model, timing and logs. A QuickJS worker simulates a small client API and a UI5 preview renders supported controls. Shared links include source in the URL fragment. Keep secrets out and review code before running or installing a ZIP. Use `npm run gallery` for full CAP roundtrips on the original samples.
+[Browse and run the 76 samples](https://cap2ui5.github.io/samples/)
 
 The [abap2UI5 samples](https://github.com/abap2UI5/samples) as
 [cap2UI5](https://github.com/cap2UI5/cap2UI5) apps, published as
@@ -25,8 +21,8 @@ original's comments and texts, all of them, as they are.
 
 ## Add them to your project
 
-In a CAP project with [`@cap2ui5/cds-plugin`](https://github.com/cap2UI5/cap2UI5)
-0.8.x, 0.9.x, 0.10.x or 0.11.x:
+In a CAP project with [`@cap2ui5/cds-plugin`](../plugin) of the same version - the packages of this
+repository are released together, under one number:
 
 ```bash
 npm add -D @cap2ui5/samples
@@ -44,12 +40,17 @@ name of a sample stays the project's; the log says so.
 
 ## Run this repository
 
+This directory is a workspace of [cap2UI5/cap2UI5](..): install once at the
+repository's root (its README says how the runtime gets there), then here:
+
 ```bash
-npm install
 npm run watch        # cds watch - prints the address of every sample
 npm test             # every sample driven over the wire
-npm run consumer-test  # the package: packed, installed into a throwaway CAP project, served
 ```
+
+`npm run consumer-test` at the root packs this package with the others,
+installs them into a throwaway CAP project and starts every sample from
+`node_modules`.
 
 Log in as `alice` with an empty password (CAP's mocked development user), then
 open e.g. <http://localhost:4004/sap/bc/z2ui5?app_start=Z2UI5_CL_SMP_APP_493>.
@@ -253,78 +254,50 @@ counterpart:
 
 ## Publishing
 
-A tag `v<version>` publishes the package as `@cap2ui5/samples`
-(`.github/workflows/release.yml`). It runs everything `test.yml` runs on the
-tagged commit - the samples over the wire, the package in a throwaway
-project, the translation and the differential test - and publishes by
-trusted publishing, with provenance and no token. The version is
-`package.json`'s: the pull request that prepares a release bumps it and moves
-the changelog's `Unreleased` lines under it. The package carries `srv/apps/`,
-this README, the changelog and the license - not the tests, the scripts or
-the pin. A sample that needs a newer plugin raises the peer dependency on
-`@cap2ui5/cds-plugin` with it.
+The package is released with the plugin, the translator and the agent package:
+one version, one tag `v<version>`, one workflow (`.github/workflows/release.yml`
+at the root, described in the root `AGENTS.md`). It carries `srv/apps/`, this
+README, the changelog and the license - not the tests, the scripts, the gallery
+or the pin.
 
-npm points a package at a workflow only once the package exists, so the
-first version goes out by hand, once, from a clean checkout of `main` whose
-CI is green - and the Trusted Publisher is set right after, or the next tag
-fails to publish:
+## The gallery
 
 ```bash
-npm install && npm test && npm run consumer-test
-npm login
-npm publish --access public
-npx npm@11 trust github @cap2ui5/samples --file release.yml --repo cap2UI5/samples --allow-publish
-git tag v0.1.0 && git push origin v0.1.0    # finds 0.1.0 on npm and publishes nothing
+npm run gallery      # http://localhost:4004/playground/index.html#493
 ```
 
-## Playground
+The catalogue of the samples: search by keyword or number, filter by category,
+read the JavaScript beside its ABAP original, download a ZIP with a runnable
+CAP project. The first build fetches the pinned ABAP sources; set
+`ABAP_SAMPLES` to an existing checkout at that commit for an offline build.
+Sign in as `alice` with an empty password.
 
-Run `npm install` and `npm run gallery` from the checkout. Open
-[the local gallery](http://localhost:4004/playground/index.html#493).
-The first build fetches the pinned ABAP sources. Set `ABAP_SAMPLES` to an
-existing checkout at that commit for an offline build. UI5 loads from the CDN.
+**Run is always the real framework.** Served by `npm run gallery`, the frame is
+the JavaScript app on this CAP server. On the published site there is no
+server, so **Run** starts the sample's ABAP original in
+[abap2UI5's browser playground](https://abap2ui5.github.io/browser-playground/) -
+the transpiled framework, in the page. What ties the two together is the
+[differential test](#the-differential-test): it holds each JavaScript sample to
+its original, roundtrip for roundtrip.
 
-Search by keyword or number, filter by category and share the URL of a sample.
-Compare the two source files or copy one. Download ZIP includes the CAP app,
-its ABAP source, licenses and instructions. Sign in locally as alice with
-an empty password. Local preview runs real CAP events.
+The gallery had a code lab and a browser studio until 0.12. They ran
+JavaScript apps in the page on a QuickJS worker with a hand-written client and
+view builder - a second implementation of the framework's interface, which
+agreed with the real one only where somebody had kept it in step. They are
+gone: an app that worked there proved nothing about CAP, and one that failed
+there might have run. Free-form JavaScript therefore runs where the framework
+is - in a CAP project (`cds add cap2ui5`, `cds watch`), which the ZIP of every
+sample is.
 
-`npm run gallery:build` emits a static gallery under `app/playground`.
-The public preview renders the first XML view and model from a real development
-roundtrip. Server events and runtime-specific controls need the local project.
-The generated files stay out of the npm package.
+`migrate.html` is the translator itself, `@cap2ui5/abap2js` bundled for the
+browser with abaplint and the runtime's ABAP sources: select `.clas.abap`
+files or a ZIP and get the modules and a report. Nothing leaves the browser.
 
-## Browser tools
-
-Run `npm run gallery` and follow the playground links. [Layout Editor](https://cap2ui5.github.io/samples/studio.html?tool=layout)
-and App Builder generate forms or record apps with a CDS model and service. Choose
-CAP ZIP for a local project. The browser stores preview rows only in memory.
-Use synthetic data and review generated code before running it. The optional
-Chat Completions endpoint receives the prompt and, for refinements, field labels
-only when explicitly enabled. Never enter production credentials. The agent and integration demos use sample data.
-The optional Prompt API needs a provisioned browser model. Templates and search rules
-work without it. See [the tool guide](https://cap2ui5.github.io/docs/guide/tools).
-
-The converter bundles the installed translator, abaplint and runtime ABAP sources
-in a separate worker. Only Node package discovery and filesystem access are adapted.
-Run `LAB_URL=http://127.0.0.1:4004/playground/ node test/studio.mjs` against a running
-gallery to check the editor, converter parity, model adapter and handover.
-
-### Gallery maintenance
-
-Run `npm run gallery:build` and serve `app/playground` locally. Set `LAB_URL`
-to its URL including the trailing slash. With Playwright Chromium installed,
-run `node scripts/thumbnails.mjs` to refresh the images in `gallery/screens`,
-then rebuild the gallery. The partial view indicator identifies samples using
-CAP-specific custom controls, formatters or templates. Difficulty estimates
-use source length. Run `node test/workspace.mjs` to verify editing, drafts,
-uploads, translation and the record ZIP.
-
-### Compare a development translator
-
-After installing dependencies in both repositories and running
-`npm run gallery:build`, run `node scripts/candidate.mjs ../core/abap2js`.
-The script checks the pinned corpus, then generates and compares the extended
-set in a temporary project. A translated class is counted separately from a
-sample whose startup and initial events match transpiled ABAP. This check
-leaves the published gallery and its stable dependency untouched.
+`npm run gallery:build` writes the static gallery to `app/playground`;
+`npm run test:gallery` checks it (every sample with its original, every file
+a page names, nothing that stands in for the framework), and
+`LAB_URL=<its URL with trailing slash> PW_CHROMIUM=<chromium> node test/batch.mjs`
+drives the translator page in a browser. While `npm run gallery` is serving,
+`node scripts/thumbnails.mjs` retakes the images in `gallery/screens` from the
+running apps.
+The built files stay out of the npm package.
