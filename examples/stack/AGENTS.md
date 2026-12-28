@@ -1,6 +1,9 @@
-# AGENTS.md — cap2UI5/samples-stack
+# AGENTS.md — examples/stack
 
-The guide for this repository. Read it before changing anything.
+The guide for this directory of cap2UI5/cap2UI5 (until 0.11 the repository
+cap2UI5/samples-stack). Read it, and the root `AGENTS.md`, before changing
+anything here. Where this file says "this repository" it means this
+directory.
 
 ## 1. What this repository is, and is not
 
@@ -8,9 +11,9 @@ cap2UI5 samples that need something **beyond a cap2UI5 installation**: a
 remote system — an OData service, an SAP system reachable over RFC. It is
 cap2UI5's counterpart of [abap2UI5/samples-stack](https://github.com/abap2UI5/samples-stack),
 and the line is the same one: a sample that runs on cap2UI5 alone belongs in
-[cap2UI5/samples](https://github.com/cap2UI5/samples), not here.
+[samples/](../../samples), not here.
 
-It is a **runnable CAP project, not an npm package**, unlike cap2UI5/samples.
+It is a **runnable CAP project, not an npm package**, unlike `samples/`.
 A sample here is more than its app module: it needs its system's model in
 `srv/external/` and its entry in `cds.requires`, and a package the plugin
 loads apps from brings neither along.
@@ -46,7 +49,7 @@ repository and the prefix is what qualifies them (abap2UI5/samples-stack's
 rule), and the samples here have no ABAP original — they call CAP's remote
 services, which ABAP does not have. `Z2UI5_CL_SMPS_APP_<nnn>` stays reserved
 for a translation of an abap2UI5/samples-stack sample, which would keep its
-original's name, as cap2UI5/samples keeps abap2UI5/samples'. Name a sample by
+original's name, as `samples/` keeps abap2UI5/samples'. Name a sample by
 its class in prose, never by its number alone.
 
 A remote service is named for what it is: an API by its own name, as `cds
@@ -103,12 +106,13 @@ npm run lint         # eslint: no-undef and no-unused-vars, nothing else
 npm test             # node --test test/*.test.mjs
 ```
 
-CI (`.github/workflows/test.yml`) runs exactly these, on the Node.js version of
-`.nvmrc`, without a lockfile - as cap2UI5 and cap2UI5/samples do, the run tests
-what an install gets today.
+CI (the job `site` of the root's `.github/workflows/ci.yml`) runs exactly
+these and `npm run test:deployment`, in the workspace - so against the plugin
+and the agent endpoint of the same commit - on the Node.js version of the
+root's `.nvmrc`, without a lockfile: the run tests what an install gets today.
 
 - The tests play the frontend's part, one POST per roundtrip (`test/server.mjs`,
-  the same wire as cap2UI5/samples). `serve( )` passes `--with-mocks`: a
+  the same wire as `samples/`). `serve( )` passes `--with-mocks`: a
   service with credentials is called, one without is mocked.
 - **Every view and popup a sample displays goes through the abap2UI5 linter's
   property gate** (`ui5Findings( )`, `@abap2ui5/linter`): every control,
@@ -132,14 +136,14 @@ what an install gets today.
 
 ## 7. A sample's file
 
-- **The header** is the cap2UI5/samples one: `// @keywords` (what somebody
+- **The header** is the `samples/` one: `// @keywords` (what somebody
   would type who does not know the sample exists), `// @summary` (one
   sentence), `// @docs` where a documentation page exists — then prose: what
   the sample demonstrates, and where the system comes from.
 - **The view** is built with `z2ui5_cl_ui5_view_builder` in the house chain
   layout — one call per line, four spaces per tree level, `end( )` in the
   column of the `ele( )` it closes — as the translated samples of
-  cap2UI5/samples write it. Page titles read `cap2UI5 - <Technology> - <What>`.
+  `samples/` write it. Page titles read `cap2UI5 - <Technology> - <What>`.
 - **Every remote call is caught** and ends in a message box that says what
   happened; uncaught, the roundtrip answers `roundtrip failed` and the user
   learns nothing. A BAPI's `RETURN` is checked after every call — a BAPI
@@ -152,7 +156,7 @@ what an install gets today.
 ## 8. When you add a sample
 
 1. Check that it needs a remote system. If it does not, it belongs in
-   cap2UI5/samples.
+   `samples/`.
 2. Name it `Z2UI5_CL_CAPS_APP_<next number>` (§3).
 3. Its system: the model in `srv/external/` (§5), the `cds.requires` entry,
    the mock — rows in `srv/external/data/`, or `<SERVICE>.js` where rows are

@@ -1,8 +1,14 @@
-# cap2UI5 — samples-stack
+# cap2UI5 — the stack example
 
-[![Tests](https://github.com/cap2UI5/samples-stack/actions/workflows/test.yml/badge.svg)](https://github.com/cap2UI5/samples-stack/actions/workflows/test.yml)
+[Try purchase approvals](WORKSHOPS.md#purchase-approvals) · [Watch the walkthrough](../../home/orders.mp4)
 
-[Try purchase approvals](WORKSHOPS.md#purchase-approvals) · [Watch the walkthrough](https://cap2ui5.github.io/orders.mp4)
+> This directory is `examples/stack/` of [cap2UI5/cap2UI5](../..) - until
+> 0.11 the repository cap2UI5/samples-stack. It is a workspace of that
+> repository: `npm install` runs at the repository's root (its README says
+> how the runtime gets there), the commands below run here, and the plugin
+> and the agent endpoint it uses are the ones of the same commit. Copied out
+> of the repository it is an ordinary CAP project that installs
+> `@cap2ui5/cds-plugin` and `@cap2ui5/agent` of its version from npm.
 
 ![Order detail with supplier lookup and approval controls](docs/detail.png)
 
@@ -302,7 +308,7 @@ npm run lint
 ```
 
 The tests play the frontend's part — one POST per roundtrip, as
-[cap2UI5/samples](https://github.com/cap2UI5/samples) does — in two files:
+[the samples](../../samples) do — in two files:
 
 - [`test/samples.test.mjs`](test/samples.test.mjs) runs both samples against the
   mocks, as `cds watch` serves them, and checks every view they display with
@@ -316,10 +322,10 @@ The tests play the frontend's part — one POST per roundtrip, as
 
 ## The learning path
 
-|  | Repository | What you learn |
+|  | Where | What you learn |
 |---|---|---|
-| 1️⃣ | [**cap2UI5/samples**](https://github.com/cap2UI5/samples) | the abap2UI5 basics as cap2UI5 apps — bindings, events, popups, navigation |
-| 2️⃣ | **cap2UI5/samples-stack** — 📍 *you are here* | how cap2UI5 plays with your stack — OData services, function modules in SAP systems |
+| 1️⃣ | [**samples/**](../../samples) | the abap2UI5 basics as cap2UI5 apps — bindings, events, popups, navigation |
+| 2️⃣ | **examples/stack/** — 📍 *you are here* | how cap2UI5 plays with your stack — OData services, function modules in SAP systems |
 
 The same idea for ABAP is [abap2UI5/samples-stack](https://github.com/abap2UI5/samples-stack).
 

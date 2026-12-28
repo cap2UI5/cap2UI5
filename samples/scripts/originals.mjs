@@ -42,10 +42,25 @@ if (head !== pin) throw new Error(`${checkout} is at ${head}, ABAP2UI5_SAMPLES_P
 const runtimeDir = path.dirname(require.resolve("@abap2ui5/node-runtime/package.json", { paths: [require.resolve("@cap2ui5/cds-plugin")] }));
 const built = JSON.parse(fs.readFileSync(path.join(runtimeDir, "package.json"), "utf8")).abap2ui5 ?? {};
 const wanted = built.transpiler;
+// The installed one is the one the PINNED runtime was built with. This
+// workspace's CI runs on a runtime built from abap2UI5's main, which may be a
+// transpiler ahead; then that version is fetched into .deps/, as
+// open-abap-core is below - the test follows the runtime under test instead
+// of failing on a number.
+let transpile = require.resolve("@abaplint/transpiler-cli/abap_transpile");
 const have = JSON.parse(fs.readFileSync(require.resolve("@abaplint/transpiler-cli/package.json"), "utf8")).version;
 if (wanted && wanted !== have) {
-  throw new Error(`@abaplint/transpiler-cli ${have} is installed, @abap2ui5/node-runtime was built with ${wanted} - ` +
-    `npm i -D --save-exact @abaplint/transpiler-cli@${wanted}`);
+  if (!/^\d+\.\d+\.\d+$/.test(wanted)) throw new Error(`@abap2ui5/node-runtime names the transpiler "${wanted}" - not a version`);
+  const home = path.join(ROOT, ".deps", "transpiler-" + wanted);
+  const entry = path.join(home, "node_modules", "@abaplint", "transpiler-cli", "abap_transpile");
+  if (!fs.existsSync(entry)) {
+    console.error(`originals: @abaplint/transpiler-cli ${have} is installed, the runtime was built with ${wanted} - fetching it into .deps/`);
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(home, "package.json"), JSON.stringify({ private: true }));
+    execFileSync("npm", ["install", "--no-audit", "--no-fund", "--no-package-lock", "--ignore-scripts", `@abaplint/transpiler-cli@${wanted}`],
+      { cwd: home, stdio: ["ignore", "ignore", "inherit"] });
+  }
+  transpile = entry;
 }
 
 // open-abap-core at the commit the runtime was built against (abap2ui5.openAbapCore),
@@ -93,7 +108,7 @@ try {
     write_unit_tests: false,
     options: { ignoreSyntaxCheck: false, addFilenames: true, unknownTypes: "runtimeError" },
   }, null, 2));
-  execFileSync(process.execPath, [require.resolve("@abaplint/transpiler-cli/abap_transpile"), "abap_transpile.json"],
+  execFileSync(process.execPath, [transpile, "abap_transpile.json"],
     { cwd: work, stdio: ["ignore", "ignore", "inherit"] });
   const out = path.join(ROOT, "test", ".originals");
   fs.rmSync(out, { recursive: true, force: true });

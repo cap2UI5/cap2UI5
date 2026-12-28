@@ -1,12 +1,18 @@
-# Monthly, grouped: one pull request per ecosystem. The runtime's own
-# dependencies (@abaplint/runtime, database-sqlite) are pinned by upstream's
-# package and are not bumped here.
+# Monthly, grouped: one pull request per ecosystem, for the whole workspace -
+# the packages, the samples, the stack example and the documentation are
+# npm workspaces of the root, so the root is the one directory to name. The
+# runtime's own dependencies (@abaplint/runtime, database-sqlite) are pinned
+# by upstream's package and are not bumped here; the runtime itself is
+# followed by .github/workflows/follow-runtime.yml, which makes a release of
+# it, not a dependency bump.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "@abap2ui5/node-runtime"
     groups:
       toolchain:
         patterns: ["*"]

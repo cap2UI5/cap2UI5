@@ -1,8 +1,11 @@
 # Build upstream's runtime from scratch once, then install the workspace and
 # run everything on every Node and CAP version the plugin declares: lint, the
 # suite (ABI gates, auth, books, concurrency), the cold test, the bench, the
-# consumer test - and the browser, once. Beside them, abap2UI5/protocol's
-# backend conformance suite against this checkout (the job `conformance`).
+# consumer test - and the browser, once. Beside them: the samples, the stack
+# example, the documentation and the landing page of the same commit (the job
+# `site` - they were four repositories with four pipelines, and a change that
+# broke one of them showed there days later), and abap2UI5/protocol's backend
+# conformance suite against this checkout (the job `conformance`).
 name: ci
 
 on:
@@ -82,6 +85,7 @@ jobs:
             runtime/downport
             runtime/srv
             runtime/package.json
+            runtime/LICENSE
           if-no-files-found: error
           retention-days: 1
 
@@ -135,6 +139,16 @@ jobs:
           npm pkg set "dependencies.@sap/cds=$(spec "$CDS")" \
                       "dependencies.@cap-js/sqlite=$(spec "$SQLITE")" \
                       --workspace test/project --workspace examples/bookshop
+          # One @sap/cds in the tree, or the plugin and the project that loads
+          # it would each have their own. The samples and the stack example
+          # are tested on the current major (the job `site`); on another one
+          # they leave the workspace for this leg.
+          if [ "$CDS" != latest ]; then
+            node -e "
+              const fs = require('fs'), pkg = JSON.parse(fs.readFileSync('package.json'));
+              pkg.workspaces = pkg.workspaces.filter((w) => !['samples', 'examples/stack'].includes(w));
+              fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');"
+          fi
 
       # ---- the gates -------------------------------------------------------
       - run: npm install --no-audit --no-fund
@@ -145,9 +159,9 @@ jobs:
             '@cap-js/sqlite ' + require('@cap-js/sqlite/package.json').version,
             '@abap2ui5/node-runtime ' + require(require.resolve('@abap2ui5/node-runtime/package.json', { paths: ['plugin'] })).version].join(', ')"
       - run: npm run lint
-      - run: npm run test:types
-      - if: matrix.browser
-        run: bash scripts/test-create.sh --candidate
+      # one version in every package, each peer range on it, the runtime
+      # pinned exactly
+      - run: node scripts/release.mjs check
       # the agent endpoint's vendored snapshot code against abap2UI5/mcp-server
       # at the commit it records (agent/lib/vendor/source.json, ADR-009)
       - run: npm run agent-vendor:check
@@ -160,9 +174,9 @@ jobs:
       # broken `files`, a `main` pointing at nothing or a model contribution
       # that only resolves relatively cannot fail there, and all of them fail
       # on `npm i @cap2ui5/cds-plugin`. This packs the plugin, the runtime,
-      # abap2js and the agent as publish would and installs them into a
-      # throwaway CAP project. It is the only
-      # step that answers "does the PACKAGE work".
+      # abap2js, the agent and the samples as publish would and installs them
+      # into a throwaway CAP project, where every sample starts from
+      # node_modules. It is the only step that answers "does the PACKAGE work".
       - run: npm run consumer-test
 
       # ---- the browser, once -------------------------------------------------
@@ -177,6 +191,86 @@ jobs:
           name: screenshots
           path: test/project/screenshots
           if-no-files-found: ignore
+
+  # What used to be four more repositories, on the commit under test: the
+  # samples (driven over the wire, held to what abap2js makes of their ABAP
+  # originals and to how those originals behave), the stack example, the
+  # documentation (every reference to this checkout resolved, then built) and
+  # the landing page - and the one site the three publish as, assembled.
+  site:
+    needs: runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # the documentation links a declaration by the commit it was read at
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime
+          path: runtime
+      # as in the job ci
+      - name: the plugin's runtime is the one under test
+        run: |
+          echo "CAP2UI5_RELEASE_PIN=$(node -p "require('./plugin/package.json').dependencies['@abap2ui5/node-runtime']")" >> "$GITHUB_ENV"
+          npm pkg set "dependencies.@abap2ui5/node-runtime=$(node -p "require('./runtime/package.json').version")" --workspace plugin
+      - run: npm install --no-audit --no-fund
+
+      # ---- the samples --------------------------------------------------------
+      - run: npm --workspace samples test
+      # The ABAP originals at the pinned commit: what the samples are
+      # generated from and compared with. No credentials for it to read.
+      - id: pin
+        run: echo "sha=$(cat samples/ABAP2UI5_SAMPLES_PIN)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: abap2UI5/samples
+          ref: ${{ steps.pin.outputs.sha }}
+          path: .abap2UI5-samples
+          persist-credentials: false
+      - name: samples/srv/apps is what abap2js makes of the pinned samples
+        working-directory: samples
+        run: node scripts/generate.mjs --check --samples ../.abap2UI5-samples
+      - name: the samples behave as their ABAP originals
+        working-directory: samples
+        run: |
+          node scripts/originals.mjs --samples ../.abap2UI5-samples
+          node --test test/differential.mjs
+      - name: the gallery builds, with every sample and nothing that stands in for the framework
+        working-directory: samples
+        env:
+          ABAP_SAMPLES: ../.abap2UI5-samples
+        run: |
+          npm run gallery:build
+          npm run test:gallery
+      - name: the translator page translates in a browser
+        working-directory: samples
+        run: |
+          npx --no-install playwright install --with-deps chromium --only-shell
+          python3 -m http.server 49195 --bind 127.0.0.1 --directory app/playground &
+          trap 'kill $!' EXIT
+          LAB_URL=http://127.0.0.1:49195/ node test/batch.mjs
+
+      # ---- the stack example ----------------------------------------------------
+      - run: npm --workspace examples/stack run lint
+      - run: npm --workspace examples/stack test
+      - run: npm --workspace examples/stack run test:deployment
+
+      # ---- the landing page and the documentation ---------------------------------
+      - run: node --test
+        working-directory: home
+      # every reference of the documentation to this checkout and to the
+      # runtime's classes, then the build (dead links fail it)
+      - run: npm --workspace site run check:ci
+        env:
+          SITE_BASE: /cap2UI5/
+      # the one site, as .github/workflows/site.yml publishes it
+      - run: node scripts/build-site.mjs --skip-build
 
   # The draft store on PostgreSQL. SQLite forgives what PostgreSQL does not:
   # a failed statement aborts the transaction it ran in, raw SQL meets

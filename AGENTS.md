@@ -14,6 +14,16 @@ Everything the framework does, upstream's ABAP does
 are packages of their own beside it, which the plugin does not depend on.
 Count lines again before quoting a number.
 
+**One repository, one version, one way to write an app.** The packages, the
+samples, the examples, the documentation and the landing page live here and
+are released together (see Publishing). An app is one class given to
+`defineApp`, with one `main( client )` - the shape an abap2UI5 app has;
+there is no second authoring API and no generator beside it, and none is
+added: what abap2UI5's documentation, samples and tooling say about an app
+has to hold here. And nothing in this repository imitates the framework: a
+page that runs an app runs the real runtime (a CAP server, or abap2UI5's
+browser playground with the ABAP original), or it does not run it.
+
 ## Layout, and what is generated
 
 | path | hand-written? |
@@ -21,12 +31,17 @@ Count lines again before quoting a number.
 | `plugin/` | yes — `@cap2ui5/cds-plugin`. `lib/app/` is `defineApp`'s client: `before.js` (asked before `main( )`), `client.js` (the facade), `flush.js` (after `main( )`), over `types.js`, `interface.js`, `proxy.js`, `timeout.js` |
 | `abap2js/` | yes — `@cap2ui5/abap2js`: the translator and the `cap2ui5` command, with `@abaplint/core` as its dependency |
 | `agent/` | yes — `@cap2ui5/agent`: the MCP endpoint, `cap2ui5.AgentLog`, `purgeAgentLog( )`. The plugin loads it only where `cds.requires.cap2ui5.agent` is set |
+| `samples/` | `srv/apps/` is **generated** by `abap2js` from abap2UI5/samples at `ABAP2UI5_SAMPLES_PIN` (`npm --workspace samples run generate`), except the hand-ported ones `scripts/samples.json` lists; the rest - `gallery/`, `scripts/`, `test/` - is hand-written. `samples/README.md` |
 | `agent/lib/vendor/` | **no — abap2UI5/mcp-server's files at the commit `source.json` records (`npm run agent-vendor`), never edited.** A fix goes upstream, then re-vendor. ADR-009 |
 | `examples/bookshop/` | yes — the example to read. No tests run in it; `example.test.mjs` starts it |
+| `examples/stack/` | yes — a CAP project with the rest of a landscape (OData, RFC, workflow, HANA, approuter) against mocks, with its own tests and its own `AGENTS.md` |
+| `site/` | yes — the documentation (VitePress, content in `site/docs/`), with its own `AGENTS.md`: every statement about this checkout is checked by `site/scripts/verify-refs.mjs`. `site/docs/api/generated.md` is generated |
+| `home/` | yes — the landing page; `scripts/build-site.mjs` fills its `__SLOTS__` and assembles the site |
 | `test/project/` | yes — the CAP project **the suite runs in**; its `srv/apps/` are fixtures. `srv/catalog-service.cds` knows nothing about cap2UI5 on purpose (`coexistence.test.mjs`) |
 | `runtime/package.json`, `runtime/README.md` | yes — the stand-in's manifest |
 | `runtime/output/`, `setup/`, `downport/`, `srv/` | **no — upstream's, never edited, never committed.** `scripts/assemble-runtime.sh` fills them |
 | `docs/adr/`, `docs/transpiler-roadmap.md` | the decision records, moved from the archived `cap2UI5/builder-abap2UI5-js`; historical paths in them refer to that repository |
+| `docs/history/` | the analysis and handover notes of the former documentation repository - history, not guidance |
 
 ## Rules
 
@@ -55,17 +70,28 @@ Count lines again before quoting a number.
 
 ### The coupling to upstream and to CAP
 
-- **The host layer is the runtime package's.** Booting, one request at a time,
-  stateful sessions and gzip are `@abap2ui5/node-runtime`'s exports
-  (`srv/host.d.ts`); what every host needs and is missing there is a change
-  upstream. What stays here is what only CAP has: the user, the tenant, the
-  database, the model.
+- **The host layer is the runtime package's, and it is a versioned
+  contract.** Booting (with a host's draft store and serializer), one
+  request (`run( )`), the turn (`exclusive( )`, `outside( )`), stateful
+  sessions, the interop functions and gzip are `@abap2ui5/node-runtime`'s
+  exports (`srv/host.d.ts`), versioned by `HOST_API`. The plugin asks for
+  that number once (`lib/runtime.js` `hostContract( )`) and refuses another.
+  **No feature sniffing, no second code path for an older runtime, no import
+  of the runtime's `srv/framework.mjs` or `output/`**: what a host needs and
+  is missing there is a change upstream first - an export, with its spec in
+  abap2UI5 - and a use here second. What stays here is what only CAP has:
+  the user, the tenant, the database, the model.
+- **Request state in the framework is solved upstream, before features
+  here.** The framework keeps a request's state in class data; the runtime
+  swaps it around `outside( )`. Anything that would need a second request
+  inside the framework at the same time is not built on top of the plugin -
+  it is a change to the runtime's turn, with its test there.
 - **The transpiler's class format goes through `plugin/lib/abi.js`** -
   registering a class (an app, the draft store, the exit), an attribute, a
-  method's signature or a parameter's box, a typed reference. It takes the
-  runtime's own (`srv/interop.mjs`, held there against what the transpiler
-  emits) and has the same functions for a runtime without them; no
-  `INTERNAL_NAME`, `ATTRIBUTES` or `METHODS[..].parameters` anywhere else.
+  method's signature or a parameter's box, a typed reference. It calls the
+  runtime's interop (`srv/interop.mjs`, held there against what the
+  transpiler emits), bound per process at boot; no `INTERNAL_NAME`,
+  `ATTRIBUTES` or `METHODS[..].parameters` anywhere else.
 - **Every other `abap.*` or `z2ui5_*$*` touchpoint in `plugin/lib/`,
   `agent/lib/` or `abap2js/lib/` goes into `abi-gate.test.mjs`.** The
   transpiler's emission format is not a published contract; that test is
@@ -130,7 +156,8 @@ Count lines again before quoting a number.
   else**: a tool call runs the route's own roundtrip in process. Every
   behaviour of it has its test in `agent*.test.mjs`.
 - **A roundtrip is never abandoned inside the framework** - per-request state
-  lives in statics, one at a time per process. The only place a limit may cut
+  lives in statics, one request in it at a time (it gives the turn away only
+  through the runtime's `outside( )`). The only place a limit may cut
   is around an app's `main( )` (`lib/app/timeout.js`, `timeout.test.mjs`).
 - **A switch that silently does nothing is worse than none.** A setting the
   plugin does not know, or one whose package is missing, fails the start.
@@ -139,34 +166,45 @@ Count lines again before quoting a number.
 
 ## Publishing
 
-**The packages are `@cap2ui5/cds-plugin`, `@cap2ui5/abap2js` and
-`@cap2ui5/agent`; the plugin's own names are `cap2ui5`** - `cds.requires.cap2ui5`,
-`cds add cap2ui5`, the command, the `cap2ui5.*` entities, the logger. The
-unscoped npm name `cap2ui5` is a deprecated placeholder; write the command as
-`npx --no-install cap2ui5 abap2js`, never a bare `npx cap2ui5`.
+**The packages are `@cap2ui5/cds-plugin`, `@cap2ui5/abap2js`, `@cap2ui5/agent`
+and `@cap2ui5/samples`; the plugin's own names are `cap2ui5`** -
+`cds.requires.cap2ui5`, `cds add cap2ui5`, the command, the `cap2ui5.*`
+entities, the logger. The unscoped npm name `cap2ui5` is a deprecated
+placeholder; write the command as `npx --no-install cap2ui5 abap2js`, never a
+bare `npx cap2ui5`.
 
 Every change a user would notice gets a line under `Unreleased` in that
-package's `CHANGELOG.md`, in the same pull request. **Each package has its
-own version.** `@cap2ui5/abap2js` and `@cap2ui5/agent` name the plugin as a
-peer, a caret range `^x.y.z` that the workspace's plugin meets
-(`packages.test.mjs`) - while the plugin is 0.x, a minor release of it is a
-release of these two with the range that names it. A release PR bumps the packages it releases and moves their
-lines under the new version.
+package's `CHANGELOG.md`, in the same pull request.
 
-A tag `<name>@<version>` - `cds-plugin@`, `abap2js@`, `agent@` - publishes
-that package, a tag `v<version>` every package at that version
-(`.github/workflows/release.yml`); a package whose peer range no published
-plugin meets, nor one the same tag publishes, is refused. Publishing is by
-trusted publishing - OIDC with provenance, no token - after lint, the suite
-and `consumer-test` ran against the PUBLISHED runtime the plugin pins. npm
-lets a package be pointed at a workflow only once it exists, so a package's
-first version is published by hand (`npm publish --workspace <dir> --access
-public`) and its Trusted Publisher set right after - the commands are in the
-header of `release.yml`. A failed first publication blocks release notes. Never
-publish against the runtime stand-in.
+**One version, and a release follows the runtime.** The four packages carry
+one version and are released together under one tag `v<version>`; each peer
+range on the plugin is `^<that version>`, and the plugin pins
+`@abap2ui5/node-runtime` exactly. `node scripts/release.mjs check` holds all
+of it and runs in CI; never edit a version by hand - `scripts/release.mjs
+prepare` writes them. A release is made when a new runtime is published, not
+when a feature is ready: `.github/workflows/follow-runtime.yml` opens the
+release pull request (pin, version, changelogs), a person reads the runtime's
+changelog, completes ours, merges and pushes the tag. Until then the
+manifests carry the version being worked on and the pin of the last runtime
+released on; CI replaces the pin by the runtime it built from upstream's
+main, which is why a local checkout does the same (README).
+
+The tag publishes by trusted publishing - OIDC with provenance, no token -
+after lint, the suite, the samples and `consumer-test` ran against the
+PUBLISHED runtime the plugin pins, and then deploys the site
+(`.github/workflows/site.yml`: landing page, documentation and gallery of
+the tagged commit - the site never describes more than what is published).
+npm lets a package be pointed at a workflow only once it exists, so a new
+package's first version is published by hand (`npm publish --workspace <dir>
+--access public`) and its Trusted Publisher set right after - the commands
+are in the header of `release.yml`. Never publish against the runtime
+stand-in.
 
 ## Running
 
 See README.md. `npm run lint && npm test` before every push; `cold-test`,
 `bench`, `test:browser` and `consumer-test` when a package or the runtime
-changed.
+changed; `npm --workspace samples test`, `npm --workspace examples/stack test`
+and `npm --workspace site run check` when the plugin's behaviour, a sample,
+the example or a documented statement changed - they are jobs of the same
+CI (`site`), not somebody else's pipeline.

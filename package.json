@@ -25,12 +25,11 @@
     "lint": "eslint .",
     "agent-vendor": "node scripts/vendor-agent.mjs",
     "agent-vendor:check": "node scripts/vendor-agent.mjs --check",
-    "bench:load": "npm --workspace test/project run bench:load --",
-    "runtime:parallel": "sh scripts/parallel-runtime.sh"
+    "bench:load": "npm --workspace test/project run bench:load --"
   },
   "devDependencies": {
-    "eslint": "^10",
-    "@sap/cds": "^10"
+    "@sap/cds": "^10",
+    "eslint": "^10"
   },
   "overrides": {
     "@sap/approuter": {
