@@ -1,0 +1,57 @@
+// @keywords favicon icon tab image data uri set_favicon
+// @summary Sets the browser tab's favicon at runtime, from an image the backend hands over as a data URI.
+// @docs https://abap2ui5.github.io/docs/cookbook/browser_interaction/title
+// @origin abap2UI5/samples src/z2ui5_cl_smp_app_491.clas.abap
+import { defineApp, z2ui5_cl_ui5_view_builder, z2ui5_if_client } from "@cap2ui5/cds-plugin";
+
+defineApp("Z2UI5_CL_SMP_APP_491", class {
+
+  favicon = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23f60'/></svg>";
+
+  main(client) {
+
+    if (client.check_on_navigated()) {
+
+      const view = z2ui5_cl_ui5_view_builder.factory()
+          .ele({ n: "View", ns: "mvc" })
+              .a({ n: "displayBlock", v: "true" })
+              .a({ n: "height",       v: "100%" })
+              .a({ n: "xmlns",        v: "sap.m" })
+              .a({ n: "xmlns:mvc",    v: "sap.ui.core.mvc" })
+              .a({ n: "xmlns:form",   v: "sap.ui.layout.form" });
+      const page = view.ele("Shell")
+          .ele("Page")
+              .a({ n: "title",          v: "abap2UI5 - Browser - Set the Tab Favicon" })
+              .a({ n: "showNavButton",  b: client.check_app_prev_stack() })
+              .a({ n: "navButtonPress", v: client._event_nav_app_leave() });
+
+      page.tag("MessageStrip")
+          .a({ n: "text",     v: "Enter an image URL (or data URI) and press the button to run the set_favicon front-end action, " +
+                     "which updates the browser tab icon (the link rel=\"icon\" tag) without reloading the page." })
+          .a({ n: "type",     v: "Information" })
+          .a({ n: "showIcon", b: true })
+          .a({ n: "class",    v: "sapUiSmallMargin" });
+
+      page.ele({ n: "SimpleForm", ns: "form" })
+          .a({ n: "title",    v: "Favicon" })
+          .a({ n: "editable", b: true })
+          .ele({ n: "content", ns: "form" })
+              .tag("Label")
+                  .a({ n: "text", v: "favicon url" })
+              .tag("Input")
+                  .a({ n: "value", v: client._bind("favicon") })
+              .tag("Button")
+                  .a({ n: "press", v: client._event("SET_FAVICON") })
+                  .a({ n: "text",  v: "Set Favicon" });
+      client.view_display(view.stringify());
+
+    } else if (client.check_on_event("SET_FAVICON")) {
+
+      client.follow_up_action({
+          val:   z2ui5_if_client.cs_event.set_favicon,
+          t_arg: [ this.favicon ] });
+
+    }
+
+  }
+});

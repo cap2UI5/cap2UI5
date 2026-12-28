@@ -1,0 +1,90 @@
+{
+  "name": "@cap2ui5/samples",
+  "version": "0.5.3",
+  "description": "abap2UI5's samples as cap2UI5 apps: add the package to a CAP project and they run beside its own apps. Every sample a plain JavaScript class, translated from its ABAP original line for line.",
+  "keywords": [
+    "cap",
+    "cds",
+    "sap",
+    "ui5",
+    "sapui5",
+    "abap2ui5",
+    "cap2ui5",
+    "samples"
+  ],
+  "homepage": "https://github.com/cap2UI5/samples#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cap2UI5/samples.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cap2UI5/samples/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "srv/apps",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "cap2ui5": {
+    "apps": "srv/apps"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "peerDependencies": {
+    "@cap2ui5/cds-plugin": "^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0"
+  },
+  "devDependencies": {
+    "@abaplint/core": "^2.120.60",
+    "@abaplint/transpiler-cli": "2.14.41",
+    "@cap-js/cds-test": "^1.0.2",
+    "@cap-js/sqlite": "^3",
+    "@cap2ui5/abap2js": "0.11.0",
+    "@cap2ui5/cds-plugin": "0.11.0",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@lezer/common": "^1.5.7",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/javascript": "^1.5.8",
+    "@lezer/xml": "^1.0.7",
+    "@sap/cds": "^10",
+    "buffer": "^6.0.3",
+    "esbuild": "0.28.2",
+    "fast-xml-parser": "^5.11.1",
+    "fflate": "^0.8.4",
+    "playwright": "1.66.1",
+    "quickjs-emscripten": "0.32.0",
+    "typescript-browser": "npm:typescript@5.9.3", "typescript": "7.1.2"
+  },
+  "scripts": {
+    "start": "cds-serve",
+    "watch": "cds watch",
+    "test": "node --test test/*.test.mjs",
+    "generate": "node scripts/generate.mjs",
+    "check:generated": "node scripts/generate.mjs --check",
+    "originals": "node scripts/originals.mjs",
+    "differential": "node scripts/originals.mjs && node --test test/differential.mjs",
+    "consumer-test": "node scripts/consumer-test.mjs",
+    "gallery:build": "node scripts/gallery.mjs --static",
+    "gallery": "node scripts/gallery.mjs && cds-serve",
+    "test:lab": "node test/lab.mjs"
+  },
+  "cds": {
+    "requires": {
+      "db": {
+        "kind": "sqlite",
+        "credentials": {
+          "url": ":memory:"
+        }
+      }
+    }
+  }
+}

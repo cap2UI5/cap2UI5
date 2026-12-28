@@ -1,0 +1,68 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # release.yml runs all of this on the tagged commit before it publishes
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # The plugin from npm, in the version the peer dependency names - what a
+      # project that adds the samples runs them on. No lockfile, as in
+      # cap2UI5: the run tests what an install gets today.
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+
+      # ---- the package: packed as publish packs it, installed into a
+      # throwaway CAP project beside an app of its own, and served
+      - run: npm run consumer-test
+
+      # ---- the translation: srv/apps is what abap2js makes of the pinned samples
+      - id: pin
+        run: echo "sha=$(cat ABAP2UI5_SAMPLES_PIN)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: abap2UI5/samples
+          ref: ${{ steps.pin.outputs.sha }}
+          path: .abap2UI5-samples
+          persist-credentials: false
+      - name: srv/apps is what abap2js makes of the pinned samples
+        run: node scripts/generate.mjs --check --samples .abap2UI5-samples
+      - run: npm run gallery:build
+        env:
+          ABAP_SAMPLES: .abap2UI5-samples
+      - run: node test/previews.mjs
+      - run: node test/exports.mjs
+      # every sample beside its transpiled ABAP original, roundtrip for roundtrip
+      - name: the samples behave as their ABAP originals
+        run: |
+          node scripts/originals.mjs --samples .abap2UI5-samples
+          node --test test/differential.mjs
+      - name: Exercise the browser lab and compile its downloaded starter
+        run: |
+          npx --no-install playwright install --with-deps chromium --only-shell
+          python3 -m http.server 49195 --bind 127.0.0.1 --directory app/playground &
+          trap 'kill $!' EXIT
+          LAB_URL=http://127.0.0.1:49195/ LAB_ZIP="$RUNNER_TEMP/lab.zip" npm run test:lab
+          LAB_URL=http://127.0.0.1:49195/ FORM_ZIP="$RUNNER_TEMP/form.zip" node test/studio.mjs
+          LAB_URL=http://127.0.0.1:49195/ node test/workspace.mjs
+          LAB_URL=http://127.0.0.1:49195/ node test/batch.mjs
+          unzip -p "$RUNNER_TEMP/form.zip" srv/apps/app.js | node --input-type=module --check
+          cd "$RUNNER_TEMP"
+          unzip lab.zip -d lab
+          cd lab
+          npm install
+          npx --no-install tsc
