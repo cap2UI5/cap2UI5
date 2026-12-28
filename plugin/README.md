@@ -1,10 +1,9 @@
 # @cap2ui5/cds-plugin
 
 [![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://cap2ui5.github.io/docs/guide/versions)
+[![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://www.npmjs.com/package/@cap2ui5/cds-plugin)
 
-**Stable 0.11.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
-for the plugin, optional translator and agent. [Try the playground](https://cap2ui5.github.io/samples/).
+[Documentation](https://cap2ui5.github.io/cap2UI5/docs/) · [Versions](https://cap2ui5.github.io/cap2UI5/docs/guide/versions) · [Samples](https://cap2ui5.github.io/cap2UI5/samples/)
 
 
 **[abap2UI5](https://github.com/abap2UI5/abap2UI5) as a CAP plugin.** Build
@@ -553,7 +552,7 @@ machine; take the ratios, not the seconds):
 
 ## Documentation
 
-**[cap2ui5.github.io/docs](https://cap2ui5.github.io/docs/)** — the guide, the
+**[The documentation](https://cap2ui5.github.io/cap2UI5/docs/)** — the guide, the
 API reference, the examples and the architecture, including why the exit is
 registered rather than discovered and where UI5 itself comes from.
 

@@ -37,4 +37,4 @@ Run the project's test suite. Exercise initial display and one event using
 the draft ID from the previous response. Verify the actual rendered view
 when editing bindings. In the framework checkout run npm test and
 npm run test:browser. Use the versioned client reference
-at https://cap2ui5.github.io/docs/api/generated for signature lookup.
+at https://cap2ui5.github.io/cap2UI5/docs/api/generated for signature lookup.

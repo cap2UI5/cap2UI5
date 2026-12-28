@@ -1,6 +1,6 @@
 // @keywords odata remote service cds.connect.to cds.ql api_business_partner s4hana business partner mock
 // @summary Reads business partners from SAP S/4HANA's OData service with cds.ql: CAP turns the query into the OData request - against a mock of the service while you develop, against the real one once credentials are configured.
-// @docs https://cap2ui5.github.io/docs/examples/external-odata
+// @docs https://cap2ui5.github.io/cap2UI5/docs/examples/external-odata
 //
 // A cap2UI5 app is a CAP handler, so it calls an OData service the way every
 // CAP handler does, and nothing in it is cap2UI5's own:

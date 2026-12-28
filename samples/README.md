@@ -1,6 +1,6 @@
 # cap2UI5 samples
 
-[Browse and run the 76 samples](https://cap2ui5.github.io/samples/)
+[Browse and run the 76 samples](https://cap2ui5.github.io/cap2UI5/samples/)
 
 The [abap2UI5 samples](https://github.com/abap2UI5/samples) as
 [cap2UI5](https://github.com/cap2UI5/cap2UI5) apps, published as

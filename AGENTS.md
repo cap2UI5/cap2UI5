@@ -194,6 +194,9 @@ after lint, the suite, the samples and `consumer-test` ran against the
 PUBLISHED runtime the plugin pins, and then deploys the site
 (`.github/workflows/site.yml`: landing page, documentation and gallery of
 the tagged commit - the site never describes more than what is published).
+The site is this repository's GitHub Pages, at the address the root
+`package.json` names as `homepage`; the build takes its path from the Pages
+settings (`SITE_BASE`), so a custom domain is a setting, not a change here.
 npm lets a package be pointed at a workflow only once it exists, so a new
 package's first version is published by hand (`npm publish --workspace <dir>
 --access public`) and its Trusted Publisher set right after - the commands

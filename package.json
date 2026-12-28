@@ -35,5 +35,6 @@
     "@sap/approuter": {
       "ws": "^8.23.2"
     }
-  }
+  },
+  "homepage": "https://cap2ui5.github.io/cap2UI5/"
 }

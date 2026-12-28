@@ -3,6 +3,8 @@
 [![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://www.npmjs.com/package/@cap2ui5/cds-plugin)
 
+[Documentation](https://cap2ui5.github.io/cap2UI5/docs/) · [Samples](https://cap2ui5.github.io/cap2UI5/samples/) · [Roadmap](ROADMAP.md)
+
 **[abap2UI5](https://github.com/abap2UI5/abap2UI5) as a CAP plugin.** The real
 framework — the ABAP, downported and transpiled by `@abaplint/transpiler` over
 open-abap — runs inside your CAP server. Its drafts are a CDS entity in your
