@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Greeting preview</title>
+<script type="importmap">{"imports":{"@cap2ui5/cds-plugin":"./demo.js"}}</script>
+<script id="sap-ui-bootstrap" src="https://sdk.openui5.org/resources/sap-ui-core.js" data-sap-ui-compat-version="edge" data-sap-ui-theme="sap_horizon" data-sap-ui-async="true"></script>
+<body class="sapUiBody"><div id="loading">Loading OpenUI5 from the SAP CDN…</div><div id="app"></div>
+<script type="module">sap.ui.getCore().attachInit(()=>import("./hello.js"))</script><script>
+if(window.parent!==window){
+  sap.ui.require(["sap/ui/core/Theming"],Theming=>{
+    let root;
+    try{root=parent.document.documentElement}catch{return}
+    const sync=()=>Theming.setTheme(root.classList.contains("dark")?"sap_horizon_dark":"sap_horizon");
+    new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:["class"]});
+    sync();
+  });
+}
+</script></body></html>

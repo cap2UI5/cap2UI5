@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cap2UI5 · Build UI5 apps purely in JavaScript</title>
+<meta name="description" content="Write complete UI5 apps in JavaScript or TypeScript in your SAP CAP backend. Try a live UI5 example, design a form or translate an ABAP app.">
+<meta property="og:image" content="https://cap2ui5.github.io/orders.png">
+<link rel="icon" href="logo.jpeg">
+<link rel="stylesheet" href="home.css">
+<script type="module" src="orders.js"></script>
+</head>
+<body>
+<link rel="stylesheet" href="portal.css">
+<nav class="portal" aria-label="Main"><a href="/"><img src="logo.jpeg" width="32" height="32" style="vertical-align:middle" alt=""> cap2UI5</a>
+<details><summary>Get started</summary><div><a href="/docs/guide/getting-started">For developers</a><a href="/docs/guide/managers">For managers</a><a href="/docs/guide/architects">For architects</a><a href="/docs/guide/workbench">Tutorial</a></div></details>
+<a class="extra" href="/docs/">Documentation</a>
+<details><summary>Samples</summary><div><a href="/samples/">Gallery</a><a href="/samples/studio.html?tool=integrations">Integrations</a></div></details>
+<details><summary>Tools</summary><div><a href="/samples/studio.html?tool=layout">Layout Editor</a><a href="/samples/migrate.html">ABAP migration</a><a href="/samples/studio.html?tool=convert">ABAP Converter</a></div></details>
+<details><summary>AI</summary><div><a href="/samples/studio.html?tool=builder">App Builder</a><a href="/samples/studio.html?tool=agent">Agent</a></div></details>
+<a class="launch" href="/samples/lab.html">Playground</a><a class="extra" href="https://github.com/cap2UI5">GitHub ↗</a>
+<button id="theme" aria-label="Theme">☾</button><button id="toggle" aria-expanded="false">Menu</button></nav>
+<script type="module" src="portal.js"></script>
+<main>
+<section class="hero">
+<div><small>Open source · SAP CAP</small>
+<h1>Build UI5 apps purely in <span>JavaScript.</span></h1>
+<p>Write complete UI5 apps in JavaScript or TypeScript in your CAP backend. Keep the view, event handlers and business logic in one project.</p>
+<div class="actions"><a class="cta" href="/samples/lab.html">Try the playground →</a><a class="outline" href="/docs/guide/getting-started">Install with npm</a></div>
+<p class="hint"><code>npm add @cap2ui5/cds-plugin</code> <button id="copyInstall">Copy</button></p><p class="hint">The playground runs in your browser. No SAP system required.</p>
+</div>
+<article class="example">
+<div class="bar"><b>JavaScript</b><a href="hello.js" download>Download file ↓</a></div>
+<pre><code class="language-javascript"><span class="tok-keyword">if</span> (<span class="tok-variableName">client</span>.<span class="tok-propertyName">check_on_event</span>(<span class="tok-string">"GREET"</span>)) {
+  <span class="tok-keyword">this</span>.<span class="tok-propertyName">greeting</span> = <span class="tok-string">`Hello </span>${<span class="tok-keyword">this</span>.<span class="tok-propertyName">name</span>}<span class="tok-string">!`</span>;
+}</code></pre>
+<div class="bar"><b>Interactive UI5 preview</b><a href="/samples/lab.html#id=hello">Edit this app ↗</a></div>
+<iframe title="Interactive greeting" src="preview.html"></iframe>
+<p class="hint">Change the name and press Say hello to update the bound text.</p>
+</article>
+</section>
+<div class="facts">
+<a href="/samples/"><b>76</b> sample apps</a>
+<a href="https://www.npmjs.com/package/@cap2ui5/cds-plugin" id="downloads"><b>npm</b> package</a>
+<a href="/docs/guide/versions"><b>Stable 0.11.0</b> Node 22+ · CAP 9+</a>
+<a href="https://github.com/cap2UI5/cap2UI5/blob/main/LICENSE"><b>MIT</b> license</a>
+</div>
+<section><h2>Get started</h2><div class="cards">
+<a href="/docs/guide/getting-started"><b>For developers</b>Install the plugin, handle a click and read a CAP entity.</a>
+<a href="/docs/guide/managers"><b>For managers</b>Choose a pilot, estimate costs and plan a team review.</a>
+<a href="/docs/guide/architects"><b>For architects</b>Trace a request and compare CAP, Fiori elements and ABAP options.</a>
+</div></section>
+<section><h2>Explore online</h2><div class="cards">
+<a href="/samples/"><b>Samples</b>Find a control, compare the ABAP original and download a CAP project.</a>
+<a href="/samples/lab.html"><b>Playground</b>Run JavaScript or TypeScript and inspect the XML, model and events.</a>
+<a href="/samples/studio.html?tool=layout"><b>Layout Editor</b>Arrange UI5 controls, try the form and export JavaScript.</a>
+<a href="/samples/studio.html?tool=convert"><b>ABAP Converter</b>Translate a class in your browser using the same translator as the CLI.</a>
+<a href="/samples/studio.html?tool=builder"><b>AI App Builder</b>Describe a form, refine the layout and export a runnable starter.</a>
+<a href="/samples/studio.html?tool=agent"><b>AI Agent</b>Give an assistant an order search and review its selection.</a>
+</div></section>
+<section id="walkthrough">
+<h2>Follow a purchase order through CAP</h2>
+<p>Try a local simulation or watch the UI5 app with mock services.</p>
+<div class="tour">
+<article class="stage">
+<div class="bar"><small id="role"></small><button id="reset">Reset ↺</button></div>
+<div aria-live="polite"><h3 id="summary">Purchase orders</h3><div id="orders"></div><p id="note"></p></div>
+<button class="cta" id="advance">Filter orders</button>
+</article>
+<div><video controls playsinline preload="none" poster="orders.png" src="orders.mp4" aria-label="Silent walkthrough showing supplier lookup, approval and the audit log"></video>
+<a href="https://github.com/cap2UI5/samples-stack/blob/main/WORKSHOPS.md#purchase-approvals">Run the approval workshop →</a></div>
+</div></section>
+<section><h2>Ecosystem</h2><div class="cards">
+<a href="/samples/studio.html?tool=integrations"><b>Integration Explorer</b>Simulate OData, RFC, HANA and workflow requests.</a>
+<a href="https://github.com/cap2UI5/samples-stack"><b>Integration projects</b>Run the mocks in CAP, then connect a test system.</a>
+<a href="https://abap2ui5.github.io/"><b>abap2UI5 ↗</b>Explore the ABAP framework that powers the CAP plugin.</a>
+</div></section>
+</main>
+<footer><nav aria-label="Community"><strong>Community</strong><a href="/status.html">Project status</a><a href="https://github.com/cap2UI5">GitHub</a>
+<a href="https://github.com/cap2UI5/cap2UI5/discussions">Discussions</a>
+<a href="https://community.sap.com/">SAP Community ↗</a><a href="https://github.com/cap2UI5/.github/blob/main/ROADMAP.md">Roadmap</a>
+<a href="/samples/lab.html#id=494">Inspect a UI5 event</a><a href="/docs/guide/delivery">Prepare a deployment</a><a href="/docs/api/generated">API signatures</a><a href="/docs/guide/tools">Tool guide</a><a href="counter.js" download>Download counter.js</a><a href="https://abap2ui5.github.io/">Switch to ABAP ↗</a></nav></footer>
+<script type="module">
+document.querySelector("#copyInstall").onclick=async e=>{
+  try{await navigator.clipboard.writeText("npm add @cap2ui5/cds-plugin");e.target.textContent="Copied"}
+  catch{e.target.textContent="Select command to copy"}
+};
+fetch("https://api.npmjs.org/downloads/point/last-month/@cap2ui5/cds-plugin",{referrerPolicy:"no-referrer"})
+  .then(r=>r.json()).then(data=>{
+    if(!Number.isInteger(data.downloads))return;
+    const link=document.querySelector("#downloads");
+    link.firstChild.textContent=data.downloads.toLocaleString("en");
+    link.lastChild.textContent=" npm downloads · last month";
+    link.title=data.start+" – "+data.end;
+  }).catch(()=>{});
+</script></body></html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project status · cap2UI5</title>
+<link rel="stylesheet" href="home.css"><link rel="stylesheet" href="portal.css">
+<style>
+main{max-width:920px;padding:3rem 0 6rem}main h1{font-size:clamp(2rem,7vw,4rem);letter-spacing:-.05em}
+main h2{margin-top:2.5rem}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid var(--border);padding:.7rem .2rem}th:first-child{text-align:left}
+#checks{display:flex;gap:12px;flex-wrap:wrap}#checks a{display:grid;gap:5px}
+@media(max-width:500px){table{font-size:14px}}
+</style></head><body><nav class="portal" aria-label="Main"><a href="/"><img src="logo.jpeg" width="32" height="32" style="vertical-align:middle" alt=""> cap2UI5</a>
+<details><summary>Get started</summary><div><a href="/docs/guide/getting-started">For developers</a><a href="/docs/guide/managers">For managers</a><a href="/docs/guide/architects">For architects</a><a href="/docs/guide/workbench">Tutorial</a></div></details>
+<a class="extra" href="/docs/">Documentation</a>
+<details><summary>Samples</summary><div><a href="/samples/">Gallery</a><a href="/samples/studio.html?tool=integrations">Integrations</a></div></details>
+<details><summary>Tools</summary><div><a href="/samples/studio.html?tool=layout">Layout Editor</a><a href="/samples/migrate.html">ABAP migration</a><a href="/samples/studio.html?tool=convert">ABAP Converter</a></div></details>
+<details><summary>AI</summary><div><a href="/samples/studio.html?tool=builder">App Builder</a><a href="/samples/studio.html?tool=agent">Agent</a></div></details>
+<a class="launch" href="/samples/lab.html">Playground</a><a class="extra" href="https://github.com/cap2UI5">GitHub ↗</a>
+<button id="theme" aria-label="Theme">☾</button><button id="toggle" aria-expanded="false">Menu</button></nav>
+<script type="module" src="portal.js"></script>
+<main><a href="/">← cap2UI5</a>
+<h1>Project status</h1>
+<p>Stable <a href="/docs/guide/versions">0.11.0</a> · Samples 0.5.3 · Runtime 1.152.0</p>
+<h2>Builds on main</h2><div id="checks">
+<a href="https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml">Core
+<img alt="View Core run" src="https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/cap2UI5/samples/actions/workflows/test.yml">Gallery
+<img alt="View Gallery run" src="https://github.com/cap2UI5/samples/actions/workflows/test.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/cap2UI5/samples-stack/actions/workflows/test.yml">Integrations
+<img alt="View Integrations run" src="https://github.com/cap2UI5/samples-stack/actions/workflows/test.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/cap2UI5/docs/actions/workflows/check.yml">Docs
+<img alt="View Docs run" src="https://github.com/cap2UI5/docs/actions/workflows/check.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/cap2UI5/cap2UI5.github.io/actions/workflows/test.yml">Website
+<img alt="View Website run" src="https://github.com/cap2UI5/cap2UI5.github.io/actions/workflows/test.yml/badge.svg?branch=main"></a>
+</div>
+<h2>ABAP migration</h2>
+<p id="migration">See the <a href="/samples/migrate.html">migration report</a> for coverage.</p>
+<a href="/samples/migrate.html">Translate a project →</a>
+<h2>PostgreSQL load test</h2>
+<section id="metrics" style="overflow-x:auto" aria-label="CI performance"></section>
+<h3>Local baseline</h3>
+<p>Recorded local baseline with 100 users sharing a draft database. These measurements describe the published runtime on the test machine.</p>
+<table><thead><tr><th>Processes</th><th>Req/s</th><th>p95</th><th>p99</th></tr></thead>
+<tbody><tr><th>1</th><td>20.7</td><td>5954 ms</td><td>6330 ms</td></tr>
+<tr><th>4</th><td>76.8</td><td>1621 ms</td><td>1869 ms</td></tr></tbody></table>
+<p><a href="https://github.com/cap2UI5/cap2UI5/blob/main/docs/parallel.md">Method and full results</a> · <a href="https://github.com/cap2UI5/.github/blob/main/ROADMAP.md">Roadmap</a></p>
+</main><script type="module">
+import {showLoad} from "./load-report.mjs";
+showLoad(document.querySelector("#metrics")).catch(()=>{document.querySelector("#metrics").textContent="CI measurements unavailable. See the baseline below."});
+try {
+  const {results}=await (await fetch("/samples/coverage.json")).json();
+  document.querySelector("#migration").textContent=results.filter(r=>r.translated).length+
+    " of "+results.length+" classes translated. "+results.filter(r=>r.status==="generated").length+
+    " generated examples in the differential suite. Translation alone does not establish equivalent behavior.";
+} catch { /* Keep the link while the gallery deployment is pending. */ }
+</script></body></html>
