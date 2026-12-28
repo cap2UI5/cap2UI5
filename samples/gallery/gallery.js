@@ -92,8 +92,8 @@ async function select(){
   el("summary").textContent=summary;
   el("label").textContent=group+" / "+app;
   el("link").href="#"+id;
-  const guide=({Forms:"data-binding",Navigation:"navigation",Dialogs:"popups",Tables:"views"})[group]||"workbench";
-  el("guide").href="../docs/guide/"+({workbench:"getting-started"}[guide]||guide);
+  const guide=({Forms:"data-binding",Navigation:"navigation",Dialogs:"popups",Tables:"views"})[group]||"getting-started";
+  el("guide").href="../docs/guide/"+guide;
   const score=x=>Number(x.group===group)*4+x.controls.filter(c=>item.controls.includes(c)).length;
   el("related").replaceChildren("Related: ",...catalog.filter(x=>x!==item).sort((a,b)=>score(b)-score(a)).slice(0,3).map(x=>{
     const a=document.createElement("a");a.href="#"+x.id;a.textContent=x.id+" · "+x.title;return a;

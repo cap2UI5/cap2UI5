@@ -184,6 +184,8 @@ test("498 waits for the current link before sharing", async () => {
   const start = await P({ app });
   const result = await P({app,id:start.id,event:"SHARE"});
   ok(result);
-  assert.match(result.json.MODEL.SHARE_LINK, /z2ui5-xapp-state=[A-F0-9]{32}/);
+  // the link the framework hands out names the app and its draft - the route
+  // of every runtime that has the host contract this version runs on
+  assert.match(result.json.MODEL.SHARE_LINK, /#\/app\/Z2UI5_CL_SMP_APP_498\/[A-F0-9]{32}$/);
   assert.ok(actions(result).some(row=>row.includes(result.json.MODEL.SHARE_LINK)));
 });
