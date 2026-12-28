@@ -1,6 +1,6 @@
 {
   "name": "@cap2ui5/samples",
-  "version": "0.5.3",
+  "version": "0.12.0",
   "description": "abap2UI5's samples as cap2UI5 apps: add the package to a CAP project and they run beside its own apps. Every sample a plain JavaScript class, translated from its ABAP original line for line.",
   "keywords": [
     "cap",
@@ -12,13 +12,14 @@
     "cap2ui5",
     "samples"
   ],
-  "homepage": "https://github.com/cap2UI5/samples#readme",
+  "homepage": "https://github.com/cap2UI5/cap2UI5/tree/main/samples#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cap2UI5/samples.git"
+    "url": "git+https://github.com/cap2UI5/cap2UI5.git",
+    "directory": "samples"
   },
   "bugs": {
-    "url": "https://github.com/cap2UI5/samples/issues"
+    "url": "https://github.com/cap2UI5/cap2UI5/issues"
   },
   "license": "MIT",
   "type": "module",
@@ -35,15 +36,15 @@
     "node": ">=22"
   },
   "peerDependencies": {
-    "@cap2ui5/cds-plugin": "^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0"
+    "@cap2ui5/cds-plugin": "^0.12.0"
   },
   "devDependencies": {
     "@abaplint/core": "^2.120.60",
     "@abaplint/transpiler-cli": "2.14.41",
     "@cap-js/cds-test": "^1.0.2",
     "@cap-js/sqlite": "^3",
-    "@cap2ui5/abap2js": "0.11.0",
-    "@cap2ui5/cds-plugin": "0.11.0",
+    "@cap2ui5/abap2js": "0.12.0",
+    "@cap2ui5/cds-plugin": "0.12.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
@@ -62,7 +63,8 @@
     "fflate": "^0.8.4",
     "playwright": "1.66.1",
     "quickjs-emscripten": "0.32.0",
-    "typescript-browser": "npm:typescript@5.9.3", "typescript": "7.1.2"
+    "typescript-browser": "npm:typescript@5.9.3",
+    "typescript": "7.1.2"
   },
   "scripts": {
     "start": "cds-serve",

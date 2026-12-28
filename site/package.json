@@ -7,10 +7,11 @@
   "homepage": "https://cap2ui5.github.io/docs/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cap2UI5/docs.git"
+    "url": "git+https://github.com/cap2UI5/cap2UI5.git",
+    "directory": "site"
   },
   "bugs": {
-    "url": "https://github.com/cap2UI5/docs/issues"
+    "url": "https://github.com/cap2UI5/cap2UI5/issues"
   },
   "license": "MIT",
   "engines": {

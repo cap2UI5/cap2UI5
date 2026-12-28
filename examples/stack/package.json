@@ -15,13 +15,14 @@
     "bapi",
     "samples"
   ],
-  "homepage": "https://github.com/cap2UI5/samples-stack#readme",
+  "homepage": "https://github.com/cap2UI5/cap2UI5/tree/main/examples/stack#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cap2UI5/samples-stack.git"
+    "url": "git+https://github.com/cap2UI5/cap2UI5.git",
+    "directory": "examples/stack"
   },
   "bugs": {
-    "url": "https://github.com/cap2UI5/samples-stack/issues"
+    "url": "https://github.com/cap2UI5/cap2UI5/issues"
   },
   "license": "MIT",
   "type": "module",
@@ -32,8 +33,8 @@
     "@cap-js/hana": "^3.2.0",
     "@cap-js/postgres": "^3.1.3",
     "@cap-js/sqlite": "^3",
-    "@cap2ui5/agent": "^0.11.0",
-    "@cap2ui5/cds-plugin": "^0.11.0",
+    "@cap2ui5/agent": "^0.12.0",
+    "@cap2ui5/cds-plugin": "^0.12.0",
     "@sap-cloud-sdk/connectivity": "^4.10.0",
     "@sap-cloud-sdk/http-client": "^4.10.0",
     "@sap/cds": "^10",
@@ -137,7 +138,13 @@
         }
       }
     },
-    "[ias]": { "requires": { "auth": { "kind":"ias" } } },
+    "[ias]": {
+      "requires": {
+        "auth": {
+          "kind": "ias"
+        }
+      }
+    },
     "[assistant]": {
       "requires": {
         "cap2ui5": {

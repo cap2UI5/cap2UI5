@@ -8,6 +8,19 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking: `defineScreen` and `control( )` are gone.** An app is one class
+  given to `defineApp`, with one `main( client )` - the shape an abap2UI5 app
+  has, and the one abap2UI5's documentation, samples and tooling describe.
+  Two ways to write an app meant two things to document, type, test and keep
+  in step with upstream. A `defineScreen( name, { state, locals, view, events } )`
+  becomes a class whose fields are what `state( )` returned and whose `main( )`
+  renders on `client.check_on_navigated( )` and branches on
+  `client.check_on_event( "NAME" )` otherwise; `control( parent, "Button", { text } )`
+  is `parent.ele( "Button" ).a({ n: "text", v })` on the view builder.
+  `examples/bookshop/srv/apps/books.js` is one such screen, rewritten.
+
 ## [0.11.0] - 2026-12-22
 
 - Optional queue_timeout in milliseconds rejects expired waiters before opening a transaction.

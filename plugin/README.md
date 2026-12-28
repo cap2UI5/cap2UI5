@@ -104,36 +104,6 @@ A project from `cds init` + `cds add nodejs` is an ES module project, hence
 `import`. In a CommonJS project, or in a `.cjs` file,
 `require("@cap2ui5/cds-plugin")` returns the same names.
 
-## Event handlers in JavaScript and TypeScript
-
-Use `defineScreen` for screens with a view and named events. It uses
-`defineApp` and passes the same client through. The view runs on first
-navigation and on return. Other roundtrips dispatch one matching event.
-A screen that needs to control that order can use `defineApp` directly.
-
-```ts
-import { defineScreen } from "@cap2ui5/cds-plugin";
-
-defineScreen("COUNTER", {
-  state: () => ({ clicks: 0 }),
-  locals: () => ({ started: Date.now() }),
-  view: ({ client }) => `<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">
-    <Button text="${client._bind("clicks")}" press="${client._event("INC")}"/>
-  </mvc:View>`,
-  events: {
-    INC({ state, locals, client }) {
-      state.clicks++;
-      client.message_toast_display(String(Date.now() - locals.started) + " ms");
-    },
-  },
-});
-```
-
-Compile TypeScript to JavaScript before loading the app. Declare lowercase
-draft fields in `state()`. Use `locals()` for fresh per-request dependencies
-or scratch data. Locals are never registered as fields. The optional
-`agent` policy works as it does on `defineApp`.
-
 ## The client is `z2ui5_if_client`, by its own names
 
 `main( client )` receives what an ABAP app's `z2ui5_if_app~main( client )`

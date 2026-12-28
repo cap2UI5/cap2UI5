@@ -39,12 +39,13 @@ export async function translator(out) {
       }));
     }}]
   });
-  const packages=new Set(Object.keys(metafile.inputs).filter(f=>f.startsWith("node_modules/"))
-    .map(f=>f.match(/^node_modules\/(?:@[^/]+\/)?[^/]+/)[0]));
+  // inputs are relative to this directory: in the workspace the packages are
+  // hoisted, so they are under ../node_modules as well as node_modules
+  const packages=new Set(Object.keys(metafile.inputs).map(f=>f.match(/^(?:\.\.\/)*node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0]).filter(Boolean));
   const notices=[];
   for(const root of packages){
     const license=fs.readdirSync(root).find(f=>/^licen[cs]e(\.md|\.txt)?$/i.test(f));
-    if(license)notices.push(root.slice(13)+"\n"+fs.readFileSync(path.join(root,license),"utf8"));
+    if(license)notices.push(root.replace(/^.*node_modules\//,"")+"\n"+fs.readFileSync(path.join(root,license),"utf8"));
   }
   fs.writeFileSync(out+"/translator-licenses.txt",notices.join("\n\n"));
 }

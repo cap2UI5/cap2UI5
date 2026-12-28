@@ -2,7 +2,12 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {unzipSync,strFromU8} from "fflate";
+import {createRequire} from "node:module";
+import path from "node:path";
 import {archive} from "../scripts/project.js";
+// resolved as Node resolves a package: in the workspace the compilers are hoisted
+const require=createRequire(import.meta.url);
+const tsc=name=>path.join(path.dirname(require.resolve(name+"/package.json")),"bin/tsc");
 const dir=fs.mkdtempSync(".exports-");
 try {
   const files=fs.readdirSync("app/playground").filter(f=>/^\d+\.json$/.test(f));
@@ -20,6 +25,6 @@ try {
     fs.writeFileSync(dir+"/package.json",zip["package.json"]);
   }
   for(const name of ["typescript-browser","typescript"])
-    execFileSync(process.execPath,["node_modules/"+name+"/bin/tsc","--noEmit","-p",dir],{stdio:"inherit"});
+    execFileSync(process.execPath,[tsc(name),"--noEmit","-p",dir],{stdio:"inherit"});
   console.log(files.length+" TypeScript archives checked");
 } finally { fs.rmSync(dir,{recursive:true,force:true}); }
