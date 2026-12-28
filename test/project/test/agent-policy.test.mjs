@@ -5,17 +5,17 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { before, test } from "node:test";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { locate } = require("@cap2ui5/cds-plugin/lib/runtime");
 const { defineApp } = require("@cap2ui5/cds-plugin");
 const { agentConfig, appOption, checkApps, reachable, reachableApps, classify } = require("@cap2ui5/agent/lib/policy");
 
 before(async () => {
-  const { initializeABAP } = await import(pathToFileURL(path.join(locate().dir, "output", "init.mjs")).href);
-  await initializeABAP();
+  // the runtime as the plugin boots it, less the CAP draft store: its own
+  // initialize( ), and the plugin's interop bound to it
+  const host = await import("@abap2ui5/node-runtime");
+  await host.initialize({ draftSweepMs: 0 });
+  require("@cap2ui5/cds-plugin/lib/abi").bindAbi(host);
   defineApp("ZCL_AG_OPEN", class { main() {} }, { agent: true });
   defineApp("ZCL_AG_RULES", class { main() {} }, { agent: { events: { SAVE: "confirm", "DELETE*": "forbidden", "*": "allowed" } } });
   defineApp("ZCL_AG_NEVER", class { main() {} }, { agent: false });

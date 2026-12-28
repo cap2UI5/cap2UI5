@@ -6,10 +6,8 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const { installExit } = require("./define-exit");
 const { definedApps } = require("./define-app");
-const { bindTurn } = require("./turn");
-const { bindAbi, registerClass, objectRef, classInfo } = require("./abi");
+const { bindAbi, registerClass, classInfo } = require("./abi");
 
-const { contractV1, frameworkV1 } = require("./host-contract");
 const LOG = cds.log("cap2ui5");
 
 /** Where the runtime package is: resolved like any dependency of the plugin,
@@ -23,55 +21,69 @@ function locate() {
   return { dir: path.dirname(pkg), version: require(pkg).version };
 }
 
-/**
- * Boot the ABAP runtime once and install the CDS draft store. Resolves to
- * the runtime package's entry point (srv/host.mjs): its exclusive( ) and
- * withSession( ) are what the route puts around every roundtrip, and
- * `shim` - upstream's express adapter - is what it calls inside them.
- *
- * The boot is the package's own initialize( ): the database, the framework,
- * and the user-exit seam (z2ui5_cl_ui5_user_exit=>set_instance( ), so the
- * framework stops asking a class repository this runtime does not have).
- * Two things initialize( ) sets up for a process that keeps its drafts in
- * memory are put back, because here they live in the CAP database:
- *   - its draft sweep timer stays off (draftSweepMs: 0). It would run the
- *     store's cleanup( ) outside any request, so outside cds.context and its
- *     tenant; the framework's own cleanup on an app start and purgeDrafts( )
- *     (lib/draft-store.js) are the two that run here.
- *   - the live-container serializer is replaced by the shipped asXML one
- *     (an unbound set_serializer( ), as the package's README says for a
- *     store that outlives the process): a draft row has to carry the app's
- *     state, or a restart and a second instance would find an id that names
- *     nothing.
- *
- * The store must be installed before the first roundtrip, or the first draft
- * lands in the runtime's private SQLite.
- */
-async function boot({ requireOverlap = false } = {}) {
-  const host = await import("@abap2ui5/node-runtime");
-  const { framework } = await import("@abap2ui5/node-runtime/srv/framework.mjs");
-  const capabilities = contractV1(host, requireOverlap);
-  await host.initialize({ draftSweepMs: 0 });
+/** The version of the runtime's host exports this plugin is written against
+ *  (HOST_API in @abap2ui5/node-runtime, srv/hostcore.mjs). */
+const HOST_API = 1;
 
-  // Drafts go into the CAP database, not the ABAP runtime's private SQLite:
-  // one set_instance( ) and the framework's session state is an ordinary CDS
-  // entity, sharing the project's connection, transactions and authorization
-  // with every other service.
-  bindAbi(host);                                 // the runtime's registerClass( ) where it has one - lib/abi.js
+/**
+ * The runtime's host contract, asked once and by its number. The runtime
+ * versions what a host may use - initialize( ) and its options, run( ),
+ * exclusive( ), outside( ), withSession( ), the interop functions - and
+ * raises HOST_API when one of them changes incompatibly. So the plugin asks
+ * for that number instead of for each function it is about to call, and has
+ * no second code path for a runtime that lacks one: a runtime that speaks
+ * another version is refused here, before anything is booted, by a message
+ * that names both sides.
+ */
+function hostContract(host, version = locate().version) {
+  if (host?.HOST_API === HOST_API) return host;
+  const theirs = host?.HOST_API === undefined ? "has no HOST_API (it predates the host contract)" : `has HOST_API ${host.HOST_API}`;
+  throw new Error(`[cap2ui5] @abap2ui5/node-runtime ${version} ${theirs}; this @cap2ui5/cds-plugin is written against ` +
+    `HOST_API ${HOST_API}. The plugin pins the runtime it runs on - an \`overrides\` entry or a lockfile that ` +
+    "puts another one under it is what to look for.");
+}
+
+/**
+ * Boot the ABAP runtime once, with the CDS draft store in it. Resolves to the
+ * runtime package's entry point: its exclusive( ), withSession( ) and run( )
+ * are what the route puts around and into every roundtrip.
+ *
+ * The boot and the roundtrip use documented exports of the runtime only
+ * (hostContract above) - no import of its transpiled modules. What the plugin
+ * still addresses by class name is in lib/draft-store.js and
+ * lib/define-exit.js: the framework's error class, its user exit and its
+ * shipped draft service, each held by abi-gate.test.mjs. The boot is the
+ * package's own
+ * initialize( ): the database, the framework, the user-exit seam - and, by
+ * its options, the three things a host with a database of its own decides:
+ *   - `draftStore`: drafts go into the CAP database, not the runtime's
+ *     private SQLite. The framework's session state is an ordinary CDS
+ *     entity, sharing the project's connection, transactions and
+ *     authorization with every other service. Given to initialize( ), so it
+ *     is there before the first roundtrip.
+ *   - `serializer: "xml"`: a draft row carries the app's state, the
+ *     framework's own asXML - not the id of a container kept in this
+ *     process, which names nothing after a restart or in a second instance.
+ *   - `draftSweepMs: 0`: the runtime's sweep timer stays off. It would run
+ *     the store's cleanup( ) outside any request, so outside cds.context and
+ *     its tenant; the framework's own cleanup on an app start and
+ *     purgeDrafts( ) (lib/draft-store.js) are the two that run here.
+ */
+async function boot() {
+  const host = hostContract(await import("@abap2ui5/node-runtime"));
+  bindAbi(host);                                 // what lib/abi.js and lib/turn.js call from here on
+
+  // Importing the entry point loaded the framework's classes, so the store
+  // can be registered - and built - before initialize( ) takes it.
   const { ZCL_CDS_DRAFT_STORE } = require("./draft-store");
   registerClass(ZCL_CDS_DRAFT_STORE, { name: "ZCL_CDS_DRAFT_STORE", interfaces: ["Z2UI5_IF_UI5_DRAFT_STORE"], replace: true });
-  const fw = frameworkV1(framework());
-  await fw.z2ui5_cl_ui5_srv_draft.set_instance({
-    store: objectRef(await new ZCL_CDS_DRAFT_STORE().constructor_(), "Z2UI5_IF_UI5_DRAFT_STORE"),
+  await host.initialize({
+    draftStore: await new ZCL_CDS_DRAFT_STORE().constructor_(),
+    serializer: "xml",
+    draftSweepMs: 0,
   });
-  await fw.z2ui5_cl_ui5_app_cont.set_serializer({
-    serializer: new abap.types.ABAPObject({ qualifiedName: "Z2UI5_IF_UI5_SERIALIZER" }),
-  });
-  LOG.info("drafts live in cap2ui5.Drafts");
-
-  // outside( ): a roundtrip that waits for its queries gives the turn away
-  if (bindTurn(host)) LOG.info("roundtrips give the framework to the next one while they wait for the database");
-  return { capabilities, exclusive: host.exclusive, withSession: host.withSession, shim: fw.cl_express_icf_shim };
+  LOG.info(`drafts live in cap2ui5.Drafts (runtime host API ${host.HOST_API})`);
+  return host;
 }
 
 /**
@@ -185,4 +197,4 @@ async function loadApps(conf) {
   return origin;
 }
 
-module.exports = { locate, boot, loadApps, appPackages };
+module.exports = { locate, boot, loadApps, appPackages, hostContract, HOST_API };

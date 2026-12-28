@@ -396,8 +396,7 @@ Under `cds.requires.cap2ui5` - in `package.json`, a `.cdsrc.json`, a profile or
 | `routes` | `/sap/bc/z2ui5`, `/rest/root/z2ui5` | where the roundtrip answers |
 | `body_parser.limit` | CAP's `cds.server.body_parser.limit`, else `10mb` | the largest roundtrip body; a larger one gets 413 |
 | `compression` | `true` | gzip for the page and the roundtrips, where the browser accepts it; `false` leaves compressing to a proxy in front |
-| `timeout` | `60000` | the milliseconds an app's async `main( )` may take. Roundtrips run one at a time per process, so a `main( )` that waits holds everybody else's; past the limit its roundtrip is given up with a 504, its draft is not written and the next one runs. `0` or `false` is no limit. A roundtrip that came in behind others and took a second or more - its wait and its own `main( )` - is logged as a warning |
-| `require_overlap` | `false` | refuse startup when the host lacks `outside()`. SQLite still serializes transactions |
+| `timeout` | `60000` | the milliseconds an app's async `main( )` may take; past the limit its roundtrip is given up with a 504, its draft is not written and the next one runs. `0` or `false` is no limit. A roundtrip that came in behind others and took a second or more - its wait and its own `main( )` - is logged as a warning |
 | `max_in_flight` | `0` | total running and waiting roundtrips per process. A positive integer enables rejection with HTTP 503 and Retry-After 1 before entering a transaction |
 | `max_values` | `50000` | how many values - objects, arrays and scalars - one roundtrip may carry; more is answered `413` before the framework parses it. Its parser blocks the process, and the time grows faster than the count: 50,000 took about five seconds, 300,000 in a 600 KB body 48. A model of a thousand rows of ten fields is 11,000. `0` or `false` is no limit |
 | `agent` | off | the MCP endpoint for AI agents - `true` or `{ path, apps, confirm, forbidden, retention }`; needs the package `@cap2ui5/agent`, see [Agents](#agents-the-mcp-endpoint) |
@@ -451,12 +450,12 @@ waiting. Neither limit interrupts a running framework call.
   the host, and the user exit configures it.
 - **Scaling:** in the framework, roundtrips run **one at a time per
   process** - the transpiled framework keeps per-request state where ABAP
-  keeps it per work process. A runtime with `outside( )` (after 1.152.0)
-  lets a roundtrip give that turn away while it waits - for the database, an
-  async `main( )`, an exit hook - so another user's roundtrip runs meanwhile.
-  On SQLite they still take turns: a roundtrip is a transaction, and SQLite
-  has one connection. With an older runtime an app whose `main( )` awaits a
-  slow query holds every other user's roundtrip for as long. So: keep I/O in
+  keeps it per work process. A roundtrip gives that turn away while it waits -
+  for the database, an async `main( )`, an exit hook - so another user's
+  roundtrip runs meanwhile (the runtime's `outside( )`, part of its host
+  contract). What stays one at a time is the JavaScript between two waits, as
+  in any Node process. On SQLite roundtrips still take turns: a roundtrip is
+  a transaction, and SQLite has one connection. So: keep the computing in
   `main( )` short, scale with instances - the drafts are in the database, so
   any instance answers any roundtrip - and watch the log, which warns when a
   roundtrip that came in behind others took a second or more. An async

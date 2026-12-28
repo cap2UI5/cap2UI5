@@ -1,6 +1,6 @@
 // A roundtrip gives the framework away while it waits outside it - for the
-// database, for an async main( ) - where the runtime can (outside( ) of
-// @abap2ui5/node-runtime, srv/turn.mjs; plugin/lib/turn.js). Then another
+// database, for an async main( ) - with the runtime's outside( )
+// (@abap2ui5/node-runtime, srv/turn.mjs; plugin/lib/turn.js). Then another
 // user's roundtrip runs meanwhile, and what main( ) calls on client.raw goes
 // back into the framework in its own roundtrip's state.
 //
@@ -12,7 +12,6 @@ import { test } from "node:test";
 import { SQLITE, action, logged, post, serve } from "./server.mjs";
 
 const require = createRequire(import.meta.url);
-const { givesTurn } = require("@cap2ui5/cds-plugin/lib/turn");
 
 const s = serve();
 
@@ -24,7 +23,6 @@ const start = async (app, user) => {
 
 test("while one main( ) awaits, another user's roundtrip is answered", async (t) => {
   if (SQLITE) return t.skip("SQLite: one connection, the roundtrips take turns");
-  if (!givesTurn()) return t.skip("the runtime keeps the turn for the whole roundtrip (no outside( ))");
   const slow = await start("ZCL_JS_SLOW", "alice");
   const hello = await start("ZCL_JS_HELLO", "bob");
   const waiting = post(s.url, { app: "ZCL_JS_SLOW", id: slow, event: "WAIT", model: { MS: 1500 }, user: "alice" });
@@ -106,11 +104,10 @@ test("admission preserves FIFO and releases a database slot even after rollback"
   assert.deepEqual(started, [1, 2, 3, 4]);
 });
 
-test("require_overlap refuses a serial runtime at startup", async () => {
-  if (givesTurn()) return;
+test("require_overlap is refused by name: there is no serial runtime to ask for", async () => {
   const { boot } = await import("./server.mjs");
   await assert.rejects(async () => {
-    const child = await boot("strict overlap", { env: { CDS_REQUIRES_CAP2UI5_REQUIRE__OVERLAP: "true" } });
+    const child = await boot("retired setting", { env: { CDS_REQUIRES_CAP2UI5_REQUIRE__OVERLAP: "true" } });
     child.kill();
-  }, /runtime adapter v1 requires outside/);
+  }, /require_overlap is gone/);
 });

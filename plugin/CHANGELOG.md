@@ -8,7 +8,33 @@ starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: the plugin runs on the runtime's versioned host contract, and
+  on nothing else.** `@abap2ui5/node-runtime` now says which shape its host
+  exports have (`HOST_API`), takes a host's draft store and serializer as
+  options of `initialize( )` and offers one request as `run( )`. The plugin
+  asks for that number once, at boot, and boots through those exports: it no
+  longer imports the runtime's `srv/framework.mjs` to call
+  `z2ui5_cl_ui5_srv_draft=>set_instance( )`, `set_serializer( )` and
+  `cl_express_icf_shim.run( )` itself, and it no longer asks function by
+  function what the runtime it found can do. The second code path for a
+  runtime without interop or without `outside( )` (1.152.0 and before) is
+  gone with it - `lib/host-contract.js`, the plugin's own copy of the
+  transpiler's class format in `lib/abi.js`, the serial fallback in
+  `lib/turn.js`. A runtime that speaks another contract is refused at
+  startup, by a message naming both versions. Consequence: this version needs
+  a runtime that has `HOST_API` 1 - the first release after abap2UI5 1.153.0.
+- **A roundtrip always gives the framework to the next one while it waits**
+  for the database or an async `main( )`. That was so only where the runtime
+  had `outside( )`; it is part of the contract now, so there is one behaviour
+  to test and to reason about under load.
+
 ### Removed
+
+- **Breaking: `cds.requires.cap2ui5.require_overlap`.** It refused a runtime
+  that could not overlap roundtrips; there is none left to refuse. The
+  setting fails the start with a message that says to remove it.
 
 - **Breaking: `defineScreen` and `control( )` are gone.** An app is one class
   given to `defineApp`, with one `main( client )` - the shape an abap2UI5 app
