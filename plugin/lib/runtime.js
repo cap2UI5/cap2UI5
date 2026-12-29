@@ -6,7 +6,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const { installExit } = require("./define-exit");
 const { definedApps } = require("./define-app");
-const { bindAbi, registerClass, classInfo } = require("./abi");
+const { bindAbi, registerClass, classOf, classInfo } = require("./abi");
 
 const LOG = cds.log("cap2ui5");
 
@@ -24,6 +24,9 @@ function locate() {
 /** The version of the runtime's host exports this plugin is written against
  *  (HOST_API in @abap2ui5/node-runtime, srv/hostcore.mjs). */
 const HOST_API = 1;
+/** The exports the plugin uses that were added to HOST_API 1 after it was
+ *  first numbered - hostContract( ) asks for these by name. */
+const ADDED = ["setExit", "draftExpiryHours", "draftChainWindow", "draftNotFound", "classOf", "classNames", "classInfo", "box.dataRef"];
 
 /**
  * The runtime's host contract, asked once and by its number. The runtime
@@ -36,7 +39,17 @@ const HOST_API = 1;
  * that names both sides.
  */
 function hostContract(host, version = locate().version) {
-  if (host?.HOST_API === HOST_API) return host;
+  if (host?.HOST_API === HOST_API) {
+    // An export that was ADDED does not raise HOST_API - a host asks for
+    // those by name, the contract says. These are the ones added after the
+    // first HOST_API 1; a runtime without them is refused like one that
+    // speaks another version, not worked around.
+    const missing = ADDED.filter((name) => typeof (name.startsWith("box.") ? host.box?.[name.slice(4)] : host[name]) !== "function");
+    if (!missing.length) return host;
+    throw new Error(`[cap2ui5] @abap2ui5/node-runtime ${version} has HOST_API ${HOST_API}, but not its exports ` +
+      `${missing.join(", ")} - it is older than the runtime this @cap2ui5/cds-plugin is written against. The plugin ` +
+      "pins the runtime it runs on - an `overrides` entry or a lockfile that puts another one under it is what to look for.");
+  }
   const theirs = host?.HOST_API === undefined ? "has no HOST_API (it predates the host contract)" : `has HOST_API ${host.HOST_API}`;
   throw new Error(`[cap2ui5] @abap2ui5/node-runtime ${version} ${theirs}; this @cap2ui5/cds-plugin is written against ` +
     `HOST_API ${HOST_API}. The plugin pins the runtime it runs on - an \`overrides\` entry or a lockfile that ` +
@@ -49,11 +62,11 @@ function hostContract(host, version = locate().version) {
  * are what the route puts around and into every roundtrip.
  *
  * The boot and the roundtrip use documented exports of the runtime only
- * (hostContract above) - no import of its transpiled modules. What the plugin
- * still addresses by class name is in lib/draft-store.js and
- * lib/define-exit.js: the framework's error class, its user exit and its
- * shipped draft service, each held by abi-gate.test.mjs. The boot is the
- * package's own
+ * (hostContract above) - no import of its transpiled modules, and no
+ * framework class addressed by name for what the runtime exports: the user
+ * exit is setExit( ), the draft rules are draftExpiryHours( ),
+ * draftChainWindow( ) and draftNotFound( ), a class is classOf( ). The boot
+ * is the package's own
  * initialize( ): the database, the framework, the user-exit seam - and, by
  * its options, the three things a host with a database of its own decides:
  *   - `draftStore`: drafts go into the CAP database, not the runtime's
@@ -177,10 +190,10 @@ async function loadApps(conf) {
   record("the project");
 
   for (const { name, dir } of appPackages()) {
-    const before = new Map([...origin.keys()].map((n) => [n, abap.Classes[n]]));
+    const before = new Map([...origin.keys()].map((n) => [n, classOf(n)]));
     const n = await importAll(dir);
     for (const [app, cls] of before) {
-      if (abap.Classes[app] === cls) continue;
+      if (classOf(app) === cls) continue;
       const { interfaces, attributes } = classInfo(cls);
       registerClass(cls, { name: app, interfaces, attributes, replace: true });
       LOG.warn(`${name} defines ${app}, which ${origin.get(app)} defines already - that one stays`);

@@ -357,17 +357,34 @@ test("the runtime's host contract is the version the plugin is written against, 
   const host = await import("@abap2ui5/node-runtime");
   assert.equal(host.HOST_API, HOST_API);
   for (const name of ["initialize", "run", "exclusive", "outside", "withSession",
-    "registerClass", "attribute", "methodName", "parameters", "objectRef"]) {
+    "registerClass", "attribute", "methodName", "parameters", "objectRef",
+    // lib/define-exit.js, lib/draft-store.js and lib/abi.js: what they once
+    // addressed by a framework class's name
+    "setExit", "draftExpiryHours", "draftChainWindow", "draftNotFound", "classOf", "classNames", "classInfo"]) {
     assert.equal(typeof host[name], "function", name);
   }
+  for (const name of ["string", "bool", "integer", "dataRef"]) assert.equal(typeof host.box[name], "function", `box.${name}`);
   assert.equal(hostContract(host), host);
   const { compress } = await import("@abap2ui5/node-runtime/compress");
   assert.equal(typeof compress, "function");
-  // what lib/draft-store.js and lib/define-exit.js address by class name
-  assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].set_instance, "function");
-  assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].get_instance, "function");
-  assert.equal(typeof abap.Classes["Z2UI5_CX_UI5_UTIL_ERROR"], "function");
-  assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_SRV_DRAFT"], "function");
+  // ... and they answer what the plugin's own store and client rely on
+  assert.equal(host.draftChainWindow(0), 0);
+  assert.equal(host.draftChainWindow(1), 2);
+  assert.equal(await host.exclusive(() => host.draftExpiryHours()) > 0, true);
+  assert.equal(host.classInfo((await host.draftNotFound()).constructor).name, "Z2UI5_CX_UI5_UTIL_ERROR");
+  assert.equal(typeof host.classOf("z2ui5_cl_ui5_view_builder").factory, "function");
+  assert.equal(host.classOf("ZCL_THERE_IS_NO_SUCH_CLASS"), undefined);
+});
+
+test("a runtime with the contract's number but without an export added to it is refused, by the names it lacks", async () => {
+  const { hostContract } = require("@cap2ui5/cds-plugin/lib/runtime");
+  const host = await import("@abap2ui5/node-runtime");
+  // the first HOST_API 1: before setExit( ) and the draft rules were exports
+  const first = { ...host, setExit: undefined, draftNotFound: undefined };
+  assert.throws(() => hostContract(first, "1.153.0"),
+    /node-runtime 1\.153\.0 has HOST_API 1, but not its exports setExit, draftNotFound - it is older than the runtime/);
+  assert.throws(() => hostContract({ ...host, box: { ...host.box, dataRef: undefined } }, "1.153.0"),
+    /but not its exports box\.dataRef/);
 });
 
 test("a runtime that speaks another host contract is refused before anything boots, by a message naming both", () => {

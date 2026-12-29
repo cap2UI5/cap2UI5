@@ -2,7 +2,7 @@
 // signature of every method - read from the transpiled interface, never listed
 // here - so that a call is checked against the runtime the project runs on.
 const { isPlainObject, toPlain } = require("./types");
-const { parameters, parameterBox } = require("../abi");
+const { parameters, parameterBox, classOf } = require("../abi");
 
 /** z2ui5_if_client's constant structures - cs_event, cs_view, cs_nav_mode,
  *  cs_device, and cs_transition where the runtime has it (the releases after
@@ -18,11 +18,11 @@ const deepFreeze = (o) => {
   return Object.freeze(o);
 };
 function constants() {
-  if (!globalThis.abap?.Classes?.["Z2UI5_IF_CLIENT"]) {
+  if (!classOf("Z2UI5_IF_CLIENT")) {
     throw new Error("z2ui5_if_client's constants are read from the abap2UI5 runtime, which has not booted yet - " +
       "read them in main( ) or in an app file under srv/apps/, which loads after it.");
   }
-  const IF = abap.Classes["Z2UI5_IF_CLIENT"];
+  const IF = classOf("Z2UI5_IF_CLIENT");
   CONSTANTS ??= deepFreeze(Object.fromEntries(Object.keys(IF).filter((k) => k.startsWith(PREFIX))
     .map((k) => [k.slice(PREFIX.length), toPlain(IF[k])])));
   return CONSTANTS;
@@ -32,7 +32,7 @@ function constants() {
  *  `z2ui5_if_client.cs_event.set_title`. The same objects as client.cs_event
  *  and its siblings - which groups there are, the runtime says, so this is
  *  a read-only view on constants( ) rather than a fixed set of getters. */
-const booted = () => Boolean(globalThis.abap?.Classes?.["Z2UI5_IF_CLIENT"]);
+const booted = () => Boolean(classOf("Z2UI5_IF_CLIENT"));
 const z2ui5_if_client = new Proxy({}, {
   get: (_, k) => {
     if (typeof k !== "string") return undefined;

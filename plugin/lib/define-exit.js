@@ -28,7 +28,7 @@
 const cds = require("@sap/cds");
 const { isDeepStrictEqual } = require("node:util");
 const { outside } = require("./turn");
-const { registerClass, objectRef } = require("./abi");
+const { registerClass, bound } = require("./abi");
 
 const IF_NAME = "Z2UI5_IF_UI5_EXIT";
 const LOG = cds.log("cap2ui5");
@@ -159,8 +159,9 @@ async function installExit() {
   }
 
   registerClass(ZCL_CAP2UI5_EXIT, { name: "ZCL_CAP2UI5_EXIT", interfaces: [IF_NAME], replace: true });
-  const ref = objectRef(await new ZCL_CAP2UI5_EXIT().constructor_(), IF_NAME);
-  await abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].set_instance({ io_exit: ref });
+  // the runtime installs it (setExit( ), its host contract): typed to the
+  // interface, and never while a roundtrip is in the framework
+  await bound().setExit(await new ZCL_CAP2UI5_EXIT().constructor_());
   return ZCL_CAP2UI5_EXIT;
 }
 

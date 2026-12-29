@@ -76,7 +76,7 @@ const { t, isBoxed, shapeOf, initialOf, wrap, fieldNameError, abapName, isFramew
 const { z2ui5_if_client } = require("./app/interface");
 const { MAIN_TIMEOUT, limits, configure, within: timed } = require("./app/timeout");
 const { outside } = require("./turn");
-const { registerClass, attribute, classInfo } = require("./abi");
+const { registerClass, attribute, classOf, classInfo } = require("./abi");
 const { before } = require("./app/before");
 const { roundtripState, createClient } = require("./app/client");
 const { instanceProxy } = require("./app/proxy");
@@ -128,11 +128,11 @@ const CONSTRUCTED = Symbol.for("cap2ui5.constructed");
 
 function defineApp(name, cls, opts = {}) {
   const INTERNAL = String(name).toUpperCase();
-  // abap.Classes is the runtime's class registry, framework and all, so an
+  // classOf( ) asks the runtime's class registry, framework and all, so an
   // app never takes a name it has - that would replace a framework class
   // for every roundtrip. A name defineApp( ) registered before may be
   // registered again - that is how an app is replaced.
-  const existing = globalThis.abap?.Classes?.[INTERNAL];
+  const existing = classOf(INTERNAL);
   if (existing && !existing[DEFINED]) {
     throw new Error(`defineApp(${INTERNAL}): the abap2UI5 runtime has a class of that name already - part of the ` +
       `framework, one of its apps, or the plugin's own - and replacing it would change what every roundtrip ` +
