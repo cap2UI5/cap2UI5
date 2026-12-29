@@ -250,8 +250,10 @@ ENDCLASS.
     }
 
     // the startup hints (plugin/lib/hints.js) - what a developer reads to find
-    // the first screen; printed once the apps have loaded, so give it a moment
-    for (let i = 0; i < 20 && !/\[cap2ui5\] - ZCL_PROBE\s+http/.test(log); i++) await sleep(250);
+    // the first screen; printed once the apps have loaded, a write per line,
+    // so wait for the LAST of them: the app's line can be in the log while the
+    // login's is still in the pipe
+    for (let i = 0; i < 20 && !/\[cap2ui5\] - development login/.test(log); i++) await sleep(250);
     check("the startup log names the app and the address that starts it",
       /\[cap2ui5\] - ZCL_PROBE\s+http:\/\/\S+\?app_start=ZCL_PROBE/.test(log),
       (log.match(/\[cap2ui5\] - ZCL_PROBE.*/) ?? ["no such line"])[0]);
