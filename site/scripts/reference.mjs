@@ -2,9 +2,16 @@
 // checkout - plugin/index.d.ts is parsed, never loaded. One section: the site
 // and the package are built from the same commit, so there is no second
 // "channel" to describe.
+//
+// The parser is TypeScript 7's: the compiler is a native program since then,
+// and `typescript/sync` talks to it - there is no `ts.createSourceFile( )`
+// in the package any more. A program over the one file is the smallest thing
+// it gives a syntax tree for; nothing is resolved or type-checked.
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
+import { API } from 'typescript/sync'
+import { SyntaxKind } from 'typescript/ast'
+import { isInterfaceDeclaration, isMethodSignatureDeclaration } from 'typescript/ast/is'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -29,24 +36,34 @@ try {
 } catch {}
 const root = 'https://github.com/cap2UI5/cap2UI5/blob/' + ref
 
-const source = ts.createSourceFile('index.d.ts', read('index.d.ts'), ts.ScriptTarget.Latest, true)
-assert.equal(source.parseDiagnostics.length, 0, 'plugin/index.d.ts does not parse')
-const client = source.statements.find(s => ts.isInterfaceDeclaration(s) && s.name.text === 'Client')
-assert(client, 'plugin/index.d.ts declares no interface Client')
-const methods = client.members.filter(ts.isMethodSignature)
-for (const name of ['_bind', '_event', 'view_display', 'check_on_navigated'])
-  assert(methods.some(m => m.name.getText() === name), 'Client has no ' + name)
+const declarations = path.join(REPO, 'plugin', 'index.d.ts')
+const api = new API()
+let signatures
+try {
+  const program = api.createProgram([declarations], { noLib: true, noResolve: true, types: [] })
+  const source = program.getSourceFile(declarations)
+  assert(source, 'plugin/index.d.ts is not read')
+  assert.equal(program.getSyntacticDiagnostics(declarations).length, 0, 'plugin/index.d.ts does not parse')
+  const client = source.statements.find(s => isInterfaceDeclaration(s) && s.name.text === 'Client')
+  assert(client, 'plugin/index.d.ts declares no interface Client')
+  const methods = client.members.filter(m => isMethodSignatureDeclaration(m))
+  for (const name of ['_bind', '_event', 'view_display', 'check_on_navigated'])
+    assert(methods.some(m => m.name.getText() === name), 'Client has no ' + name)
 
-const exported = source.statements.filter(s => s.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) && s.name)
-assert(exported.some(s => s.name.getText() === 'defineApp'), 'plugin/index.d.ts does not export defineApp')
-const signatures = exported.map(s => {
-  const name = s.name.getText()
-  const line = source.getLineAndCharacterOfPosition(s.getStart()).line + 1
-  const entries = name === 'Client'
-    ? methods.map(m => '#### ' + m.name.getText() + '\n\n```ts\n' + m.getText() + '\n```').join('\n\n')
-    : '```ts\n' + s.getText() + '\n```'
-  return '### ' + name + '\n\n[Declaration](' + root + '/plugin/index.d.ts#L' + line + ')\n\n' + entries
-})
+  const exported = source.statements.filter(s => s.modifiers?.some(m => m.kind === SyntaxKind.ExportKeyword) && s.name)
+  assert(exported.some(s => s.name.getText() === 'defineApp'), 'plugin/index.d.ts does not export defineApp')
+  signatures = exported.map(s => {
+    const name = s.name.getText()
+    const line = source.getLineAndCharacterOfPosition(s.getStart()).line + 1
+    const entries = name === 'Client'
+      ? methods.map(m => '#### ' + m.name.getText() + '\n\n```ts\n' + m.getText() + '\n```').join('\n\n')
+      : '```ts\n' + s.getText() + '\n```'
+    return '### ' + name + '\n\n[Declaration](' + root + '/plugin/index.d.ts#L' + line + ')\n\n' + entries
+  })
+} finally {
+  // the compiler is a child process of this script
+  api.close()
+}
 
 fs.writeFileSync(path.join(SITE, 'docs/api/generated.md'),
   '# Plugin API signatures\n\n' +
