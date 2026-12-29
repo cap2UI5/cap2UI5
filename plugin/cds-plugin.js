@@ -17,7 +17,7 @@ const { definedApps, configure, MAIN_TIMEOUT } = require("./lib/define-app");
 const { startupHints } = require("./lib/hints");
 const { config } = require("./lib/config");
 const { Answer } = require("./lib/answer");
-const { givesTurn, inFramework } = require("./lib/turn");
+const { inFramework } = require("./lib/turn");
 const { overBudget } = require("./lib/budget");
 
 // One logger, as every CAP module and plugin has: plain `[cap2ui5] - ...` lines
@@ -224,7 +224,7 @@ cds.on("bootstrap", (app) => {
   // keeps per-request state where ABAP keeps it per work process, so the
   // roundtrip runs in the runtime package's exclusive( ), in the stateful
   // session of the CAP user who calls (withSession( ), bound to tenant and
-  // id) - see srv/hostcore.mjs there. Where the runtime has outside( )
+  // id) - see srv/hostcore.mjs there. With the runtime's outside( )
   // (lib/turn.js), a roundtrip gives that turn away while it waits for the
   // database or for an async main( ), and the next one runs meanwhile.
   // A roundtrip that took a second or more and came in behind others says so,
@@ -249,10 +249,7 @@ cds.on("bootstrap", (app) => {
     try {
       await telemetry.timed(admit, () => cds.tx(async () => {
         const host = await ready;
-        await inFramework(() => {
-          if (!req.body || !Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0);
-          return host.withSession(req, answer, () => host.shim.run({ req, res: answer, class: "ZCL_SICF" }), { owner });
-        });
+        await inFramework(() => host.withSession(req, answer, () => host.run(req, answer), { owner }));
         if (answer.failed) throw ROLLBACK;
       }));
     } catch (e) {
@@ -273,8 +270,7 @@ cds.on("bootstrap", (app) => {
   function slow(ms, ahead) {
     if (ms < QUEUE_WARN_MS || Date.now() - warnedAt < QUEUE_WARN_EVERY_MS) return;
     warnedAt = Date.now();
-    const why = !givesTurn() ? "roundtrips run one at a time per process, so a slow main( ) holds everyone"
-      : cds.env.requires?.db?.kind === "sqlite" ? "a roundtrip is a transaction, and on SQLite's one connection they take turns"
+    const why = cds.env.requires?.db?.kind === "sqlite" ? "a roundtrip is a transaction, and on SQLite's one connection they take turns"
         : "the database or the framework kept it waiting";
     LOG.warn(`a roundtrip took ${ms} ms behind ${ahead} other(s): ${why} - look for the app that awaits, or run more instances`);
   }

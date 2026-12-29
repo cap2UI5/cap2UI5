@@ -7,6 +7,10 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
+- Released with the plugin, the translator and the samples under one version
+  (0.12.0 is the first); the peer range on `@cap2ui5/cds-plugin` is that
+  version's.
+
 ## [0.11.0] - 2026-12-22
 
 - Support plugin 0.11.x. The MCP interface remains unchanged.

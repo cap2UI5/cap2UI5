@@ -1,10 +1,9 @@
 # @cap2ui5/cds-plugin
 
 [![CI](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml/badge.svg)](https://github.com/cap2UI5/cap2UI5/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://cap2ui5.github.io/docs/guide/versions)
+[![npm](https://img.shields.io/npm/v/@cap2ui5/cds-plugin)](https://www.npmjs.com/package/@cap2ui5/cds-plugin)
 
-**Stable 0.11.0.** Use the [installation guide](https://cap2ui5.github.io/docs/guide/versions)
-for the plugin, optional translator and agent. [Try the playground](https://cap2ui5.github.io/samples/).
+[Documentation](https://cap2ui5.github.io/cap2UI5/docs/) · [Versions](https://cap2ui5.github.io/cap2UI5/docs/guide/versions) · [Samples](https://cap2ui5.github.io/cap2UI5/samples/)
 
 
 **[abap2UI5](https://github.com/abap2UI5/abap2UI5) as a CAP plugin.** Build
@@ -104,36 +103,6 @@ A project from `cds init` + `cds add nodejs` is an ES module project, hence
 `import`. In a CommonJS project, or in a `.cjs` file,
 `require("@cap2ui5/cds-plugin")` returns the same names.
 
-## Event handlers in JavaScript and TypeScript
-
-Use `defineScreen` for screens with a view and named events. It uses
-`defineApp` and passes the same client through. The view runs on first
-navigation and on return. Other roundtrips dispatch one matching event.
-A screen that needs to control that order can use `defineApp` directly.
-
-```ts
-import { defineScreen } from "@cap2ui5/cds-plugin";
-
-defineScreen("COUNTER", {
-  state: () => ({ clicks: 0 }),
-  locals: () => ({ started: Date.now() }),
-  view: ({ client }) => `<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">
-    <Button text="${client._bind("clicks")}" press="${client._event("INC")}"/>
-  </mvc:View>`,
-  events: {
-    INC({ state, locals, client }) {
-      state.clicks++;
-      client.message_toast_display(String(Date.now() - locals.started) + " ms");
-    },
-  },
-});
-```
-
-Compile TypeScript to JavaScript before loading the app. Declare lowercase
-draft fields in `state()`. Use `locals()` for fresh per-request dependencies
-or scratch data. Locals are never registered as fields. The optional
-`agent` policy works as it does on `defineApp`.
-
 ## The client is `z2ui5_if_client`, by its own names
 
 `main( client )` receives what an ABAP app's `z2ui5_if_app~main( client )`
@@ -166,10 +135,8 @@ Every method of the interface is there under its name - `nav.test.mjs` holds
 the client to the interface, so none is missing and none is invented. The
 constants are read from the runtime, and so is which of them there are:
 abap2UI5's page transitions - `cs_transition`, and `view_display( )`'s
-`transition` and `transition_back` - come with abap2UI5 1.146.0, so the
-runtime this version pins (1.152.0) has them; on an older runtime (1.145.0,
-by an `overrides`) a call that sets one is refused, naming the runtime,
-rather than dropped unseen:
+`transition` and `transition_back` - come with abap2UI5 1.146.0, so every
+runtime this version runs on has them:
 
 ```js
 client.view_display({ val: view.stringify(), transition: client.cs_transition.slide });
@@ -180,14 +147,12 @@ interface of the hosted runtime has. abap2UI5 1.151.0 added
 `check_on_nav_back( )`, `get_nav_tag( )`, `check_nav_pending( )`,
 `get_start_param( )`, `timer_set( )` and `timer_stop( )`, and took
 `window_get_row( )`, `_bind_edit( )` and the obsolete `*_model_update( )`
-away; 1.152.0, which this version pins, took `_event_client( )` away -
-`follow_up_action( )` in a view attribute is the same handler. So the client
-has the six and lacks the others, as an ABAP app on 1.152.0 does.
+away; 1.152.0 took `_event_client( )` away - `follow_up_action( )` in a view
+attribute is the same handler. So the client has the six and lacks the
+others, as an ABAP app on that release does.
 
 **`window_bind_tab( )` is not there.** abap2UI5 removed the windowed table
-after 1.152.0, and the client does not offer it any more - on the pinned
-1.152.0 either, whose interface still declares it; that one name is the
-exception `nav.test.mjs` carries until the pin moves. A large result is
+after 1.152.0, and the client does not offer it. A large result is
 paged by the app: bind the rows the screen shows with `_bind( )` and read the
 next page on an ordinary event.
 
@@ -426,8 +391,7 @@ Under `cds.requires.cap2ui5` - in `package.json`, a `.cdsrc.json`, a profile or
 | `routes` | `/sap/bc/z2ui5`, `/rest/root/z2ui5` | where the roundtrip answers |
 | `body_parser.limit` | CAP's `cds.server.body_parser.limit`, else `10mb` | the largest roundtrip body; a larger one gets 413 |
 | `compression` | `true` | gzip for the page and the roundtrips, where the browser accepts it; `false` leaves compressing to a proxy in front |
-| `timeout` | `60000` | the milliseconds an app's async `main( )` may take. Roundtrips run one at a time per process, so a `main( )` that waits holds everybody else's; past the limit its roundtrip is given up with a 504, its draft is not written and the next one runs. `0` or `false` is no limit. A roundtrip that came in behind others and took a second or more - its wait and its own `main( )` - is logged as a warning |
-| `require_overlap` | `false` | refuse startup when the host lacks `outside()`. SQLite still serializes transactions |
+| `timeout` | `60000` | the milliseconds an app's async `main( )` may take; past the limit its roundtrip is given up with a 504, its draft is not written and the next one runs. `0` or `false` is no limit. A roundtrip that came in behind others and took a second or more - its wait and its own `main( )` - is logged as a warning |
 | `max_in_flight` | `0` | total running and waiting roundtrips per process. A positive integer enables rejection with HTTP 503 and Retry-After 1 before entering a transaction |
 | `max_values` | `50000` | how many values - objects, arrays and scalars - one roundtrip may carry; more is answered `413` before the framework parses it. Its parser blocks the process, and the time grows faster than the count: 50,000 took about five seconds, 300,000 in a 600 KB body 48. A model of a thousand rows of ten fields is 11,000. `0` or `false` is no limit |
 | `agent` | off | the MCP endpoint for AI agents - `true` or `{ path, apps, confirm, forbidden, retention }`; needs the package `@cap2ui5/agent`, see [Agents](#agents-the-mcp-endpoint) |
@@ -467,26 +431,23 @@ waiting. Neither limit interrupts a running framework call.
 - **Behind the approuter:** route the paths in `routes` to the CAP backend
   with the approuter's authentication, like the service paths. The approuter
   protects routes with an X-CSRF-Token by default (`csrfProtection`), and
-  the routes work with it on: the frontend of `@abap2ui5/node-runtime`
-  1.152.0, the runtime this version pins, answers the approuter's `403` with
+  the routes work with it on: the runtime's frontend answers the approuter's `403` with
   `x-csrf-token: Required` by fetching the token with a HEAD request and
   sending the roundtrip again with it
   ([abap2UI5#2802](https://github.com/abap2UI5/abap2UI5/pull/2802), in the
   runtime from 1.146.0 on). `test/project/test/approuter.e2e.mjs` runs that
   in a browser, through a real `@sap/approuter` with an `xsuaa` route and
-  the protection on. Only a runtime older than 1.146.0 - an `overrides` to
-  1.145.0 - sends no token and needs
-  `"csrfProtection": false` on these routes. Beside the approuter's token
+  the protection on. Beside the approuter's token
   the framework runs its own CSRF check: it compares `Origin`/`Referer` with
   the host, and the user exit configures it.
 - **Scaling:** in the framework, roundtrips run **one at a time per
   process** - the transpiled framework keeps per-request state where ABAP
-  keeps it per work process. A runtime with `outside( )` (after 1.152.0)
-  lets a roundtrip give that turn away while it waits - for the database, an
-  async `main( )`, an exit hook - so another user's roundtrip runs meanwhile.
-  On SQLite they still take turns: a roundtrip is a transaction, and SQLite
-  has one connection. With an older runtime an app whose `main( )` awaits a
-  slow query holds every other user's roundtrip for as long. So: keep I/O in
+  keeps it per work process. A roundtrip gives that turn away while it waits -
+  for the database, an async `main( )`, an exit hook - so another user's
+  roundtrip runs meanwhile (the runtime's `outside( )`, part of its host
+  contract). What stays one at a time is the JavaScript between two waits, as
+  in any Node process. On SQLite roundtrips still take turns: a roundtrip is
+  a transaction, and SQLite has one connection. So: keep the computing in
   `main( )` short, scale with instances - the drafts are in the database, so
   any instance answers any roundtrip - and watch the log, which warns when a
   roundtrip that came in behind others took a second or more. An async
@@ -584,7 +545,7 @@ machine; take the ratios, not the seconds):
 
 ## Documentation
 
-**[cap2ui5.github.io/docs](https://cap2ui5.github.io/docs/)** — the guide, the
+**[The documentation](https://cap2ui5.github.io/cap2UI5/docs/)** — the guide, the
 API reference, the examples and the architecture, including why the exit is
 registered rather than discovered and where UI5 itself comes from.
 

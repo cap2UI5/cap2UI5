@@ -1,15 +1,14 @@
-# Publishes the packages - plugin/ as `@cap2ui5/cds-plugin`, abap2js/ as
-# `@cap2ui5/abap2js`, agent/ as `@cap2ui5/agent`. Each has its own version:
+# Publishes the four packages of this repository together: plugin/ as
+# `@cap2ui5/cds-plugin`, abap2js/ as `@cap2ui5/abap2js`, agent/ as
+# `@cap2ui5/agent`, samples/ as `@cap2ui5/samples` - one version, one tag
+# `v<version>`, one run. They used to have a version and a tag each, and a
+# release was six steps across repositories with a file of "stable" pins to
+# say which versions belonged together; now the tag says it.
 #
-#   cds-plugin@<version>, abap2js@<version>, agent@<version>
-#       publishes that one package; its package.json says that version.
-#   v<version>
-#       publishes every package whose package.json says that version - a
-#       release of all three when they were bumped together.
-#
-# abap2js and agent name the plugin as a peer, a caret range; the job
-# refuses to publish one whose range no published plugin - nor the one this
-# tag publishes - meets.
+# A release follows a release of @abap2ui5/node-runtime (scripts/release.mjs,
+# .github/workflows/follow-runtime.yml): the gates below run against the
+# PUBLISHED runtime the plugin pins, so a tag on a commit whose pin is not on
+# the registry - or is a runtime the plugin cannot boot - publishes nothing.
 #
 # Trusted publishing (OIDC) is how it publishes: no NPM_TOKEN to leak or
 # rotate, and npm records a provenance attestation tying the tarball to this
@@ -19,47 +18,44 @@
 #
 #     npx npm@11 trust github @cap2ui5/cds-plugin --file release.yml \
 #       --repo cap2UI5/cap2UI5 --allow-publish
-#     npx npm@11 trust github @cap2ui5/abap2js --file release.yml \
-#       --repo cap2UI5/cap2UI5 --allow-publish
-#     npx npm@11 trust github @cap2ui5/agent --file release.yml \
-#       --repo cap2UI5/cap2UI5 --allow-publish
+#     (the same for @cap2ui5/abap2js, @cap2ui5/agent and @cap2ui5/samples -
+#     the samples were published from cap2UI5/samples until 0.5.3, so their
+#     Trusted Publisher has to be moved here before the first tag)
 #
 # That setting can only be made for a package that ALREADY EXISTS, so the very
-# first version is published by hand, once, after `npm login` - from a
-# checkout whose runtime/ was filled with `scripts/assemble-runtime.sh
-# --package`, so the tests it ran against are the published runtime:
+# first version of a new package is published by hand, once, after
+# `npm login` - from a checkout whose runtime/ was filled with
+# `scripts/assemble-runtime.sh --package`, so the tests it ran against are the
+# published runtime:
 #
 #     npm publish --workspace <dir> --access public
 #
 # (no --provenance there: npm generates an attestation only from a supported
-# CI and aborts anywhere else). Until that has happened, a failed publish here
-# fails the job and names the bootstrap; once the
-# package exists on the registry, a failed publish is an error. The packages
-# are published one after the other, and each is judged on its own.
-# Set the Trusted Publisher right after that first publish: v0.2.0 was
-# tagged while the package existed without one, and failed with ENEEDAUTH.
-# A stored NPM_TOKEN still works and takes precedence.
+# CI and aborts anywhere else). The packages are published one after the
+# other, the plugin first - the others name it as a peer - and a package that
+# is on the registry already is left alone, so a run that failed halfway is
+# simply run again. A stored NPM_TOKEN still works and takes precedence.
 name: release
 
 on:
   push:
     tags:
       - "v*.*.*"
-      - "cds-plugin@*.*.*"
-      - "abap2js@*.*.*"
-      - "agent@*.*.*"
   # Everything except the publish: the same gates against the same published
-  # runtime, the tarball listed, no registry write.
+  # runtime, the tarballs listed, no registry write.
   workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write # trusted publishing + provenance
 
+env:
+  PACKAGES: plugin abap2js agent samples
+
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,70 +72,30 @@ jobs:
 
       # The tag is the version claim; the package.json files are what gets
       # published. A mismatch caught here costs a minute, caught afterwards a
-      # burned version number. PACKAGES: the directories this run publishes,
-      # the plugin first - the other two name it as a peer.
-      - name: Which packages the tag publishes
+      # burned version number.
+      - name: One version everywhere, and it is the tag's
         run: |
-          short() { case "$1" in plugin) echo cds-plugin ;; *) echo "$1" ;; esac; }
-          version() { node -p "require('./$1/package.json').version"; }
-          PACKAGES=""
-          if [ "$GITHUB_REF_TYPE" != tag ]; then
-            PACKAGES="plugin abap2js agent"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            node scripts/release.mjs check --tag "$GITHUB_REF_NAME"
           else
-            for dir in plugin abap2js agent; do
-              case "$GITHUB_REF_NAME" in
-                "v$(version "$dir")" | "$(short "$dir")@$(version "$dir")") PACKAGES="$PACKAGES $dir" ;;
-              esac
-            done
+            node scripts/release.mjs check
           fi
-          if [ -z "$PACKAGES" ]; then
-            echo "::error::tag $GITHUB_REF_NAME names no package at its version - plugin $(version plugin), abap2js $(version abap2js), agent $(version agent)"
-            exit 1
-          fi
-          echo "PACKAGES=$PACKAGES" >> "$GITHUB_ENV"
-          echo "publishes:$PACKAGES"
 
-      # abap2js and agent run against the plugin in this checkout; what a
-      # consumer gets is a PUBLISHED plugin their peer range allows - or the
-      # one this run publishes first.
-      - name: The peer range of each meets a plugin that is or will be published
-        if: github.ref_type == 'tag'
-        run: |
-          PLUGIN="$(node -p "require('./plugin/package.json').version")"
-          for dir in $PACKAGES; do
-            [ "$dir" = plugin ] && continue
-            RANGE="$(node -p "require('./$dir/package.json').peerDependencies['@cap2ui5/cds-plugin']")"
-            if [ -n "$(npm view "@cap2ui5/cds-plugin@$RANGE" version 2>/dev/null)" ]; then continue; fi
-            case " $PACKAGES " in
-              *" plugin "*) node -e "
-                const [a, b] = [process.argv[1].slice(1), process.argv[2]].map((v) => v.split('.').map(Number));
-                const same = a[0] === b[0] && (a[0] !== 0 || a[1] === b[1]);
-                process.exit(same && ((b[1] - a[1]) || (b[2] - a[2])) >= 0 ? 0 : 1)" "$RANGE" "$PLUGIN" && continue ;;
-            esac
-            echo "::error::$dir needs @cap2ui5/cds-plugin $RANGE, which is not published - release the plugin first, or with the same tag"
-            exit 1
-          done
-
-      # The runtime a consumer will get: the PUBLISHED @abap2ui5/node-runtime, at the
-      # version plugin/package.json names (or the latest when it names a
-      # range). Never a build of upstream main - that is what ci.yml tests,
-      # and it is not what `npm i @cap2ui5/cds-plugin` installs.
+      # The runtime a consumer will get: the PUBLISHED @abap2ui5/node-runtime
+      # at the exact version plugin/package.json pins. Never a build of
+      # upstream main - that is what ci.yml tests, and it is not what
+      # `npm i @cap2ui5/cds-plugin` installs. A pin that is not on the
+      # registry fails here.
       - name: Fill runtime/ from the published @abap2ui5/node-runtime
-        run: |
-          SPEC="$(node -p "require('./plugin/package.json').dependencies['@abap2ui5/node-runtime']")"
-          case "$SPEC" in
-            [0-9]*.[0-9]*.[0-9]*) VERSION="$SPEC" ;;
-            *) VERSION=latest ;;
-          esac
-          scripts/assemble-runtime.sh --package "$VERSION"
+        run: scripts/assemble-runtime.sh --package "$(node -p "require('./plugin/package.json').dependencies['@abap2ui5/node-runtime']")"
 
       - run: npm install --no-audit --no-fund
       - run: npm run lint
-      - run: npm run test:types
       - run: npm test
+      - run: npm --workspace samples test
       - run: npm run consumer-test
 
-      # what the tarball will contain, in the log, before it is immutable
+      # what the tarballs will contain, in the log, before they are immutable
       - name: What is in the tarballs
         run: npm pack --dry-run $(for dir in $PACKAGES; do printf -- '--workspace %s ' "$dir"; done)
 
@@ -154,51 +110,36 @@ jobs:
             # secret itself is never written to disk
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' >> ~/.npmrc
           fi
-          failed=0
-          plugin_missing=0               # the plugin was to go out in this run, and did not
           for dir in $PACKAGES; do
             NAME="$(node -p "require('./$dir/package.json').name")"
             VERSION="$(node -p "require('./$dir/package.json').version")"
-            # abap2js and agent only go out against a plugin their peer range
-            # meets: the plugin this run failed to publish may be the only one
-            if [ "$dir" != plugin ] && [ "$plugin_missing" = 1 ]; then
-              RANGE="$(node -p "require('./$dir/package.json').peerDependencies['@cap2ui5/cds-plugin']")"
-              if [ -z "$(npm view "@cap2ui5/cds-plugin@$RANGE" version 2>/dev/null)" ]; then
-                echo "::error::$NAME@$VERSION was NOT published: it needs @cap2ui5/cds-plugin $RANGE, and the plugin this run was to publish did not go out"
-                failed=1
-                continue
-              fi
-            fi
             if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
               echo "$NAME@$VERSION is already on the registry - nothing to do"
               continue
             fi
-            out="$RUNNER_TEMP/publish-$dir.log"
+            out="$RUNNER_TEMP/publish-$(basename "$dir").log"
             if npm publish --workspace "$dir" --provenance --access public >"$out" 2>&1; then
               cat "$out"
               echo "published $NAME@$VERSION"
               continue
             fi
             cat "$out"
-            # npm view lags a publish by minutes: right after the first version
-            # went out by hand, it still answers 404 while the registry already
-            # refuses to publish that version again (cap2UI5/samples' 0.1.0 tag
-            # run reached its publish step in that window).
+            # npm view lags a publish by minutes: it can still answer 404 while
+            # the registry already refuses to publish that version again.
             if grep -q "cannot publish over the previously published version" "$out"; then
               echo "$NAME@$VERSION is already on the registry (npm view does not show it yet) - nothing to do"
               continue
             fi
+            # Stop at the first one that did not go out: the packages after it
+            # name the plugin of this version as a peer, and a release is all
+            # four or - after the fix and a second run - still all four.
             if npm view "$NAME" version >/dev/null 2>&1; then
-              echo "::error::$NAME is on the registry, but publishing $VERSION failed - see the npm output above (the Trusted Publisher not pointing at this repository and release.yml?)"
-              failed=1
-              [ "$dir" = plugin ] && plugin_missing=1
-              continue
+              echo "::error::$NAME is on the registry, but publishing $VERSION failed - see the npm output above (the Trusted Publisher not pointing at this repository and release.yml?). Nothing after it was published; run the workflow again once it is fixed."
+            else
+              echo "::error::$NAME@$VERSION was NOT published: the package does not exist on the registry yet, and trusted publishing can only be configured for one that does. Bootstrap it once by hand (the header of this workflow), then run this again."
             fi
-            [ "$dir" = plugin ] && plugin_missing=1
-            failed=1
-            echo "::error::$NAME@$VERSION was NOT published: the package does not exist on the registry yet, and trusted publishing can only be configured for one that does. Bootstrap it once by hand (the header of this workflow), then every tag publishes here."
+            exit 1
           done
-          exit "$failed"
 
       - name: Dry run only
         if: github.ref_type != 'tag'
@@ -218,8 +159,13 @@ jobs:
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
 
-  verify-published:
-    needs: notes
+  # The site describes what was just published: the documentation, the
+  # gallery and the landing page of the tagged commit.
+  site:
+    needs: publish
+    if: github.ref_type == 'tag'
     permissions:
       contents: read
-    uses: ./.github/workflows/channel.yml
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml

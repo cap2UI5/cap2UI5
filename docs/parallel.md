@@ -2,36 +2,19 @@
 
 ## Which runtime runs?
 
-The plugin pins the published 1.152.0. It holds the ABAP framework for
-the whole request. Use multiple CAP instances with one shared database
-for stateless apps. Stateful ABAP sessions still need sticky routing.
-SQLite has a single connection in the test project.
+The framework keeps a request's state in class data, so one request is in
+it at a time. The runtime's `outside( )` saves and restores that state
+while an async app, a database call or an exit waits, so another roundtrip
+runs meanwhile; framework code itself still runs exclusively. Both are part
+of the runtime's host contract (`HOST_API`), which the plugin requires at
+startup (`plugin/lib/runtime.js`) - there is no serial mode to switch
+between, and no setting for it. Until 0.11 the published runtime held the
+framework for the whole request, and the numbers of that mode below are
+kept as the comparison.
 
-The development build at abap2UI5 commit
-`01935f8a700fad7d78c44822e1cc8200b7e04f4c` also reports 1.152.0.
-Its `outside()` saves and restores request state while an async app,
-a database call or an exit waits. Framework code still runs exclusively.
-The plugin checks the host interface at startup in `lib/host-contract.js`.
-Adapter v1 is a contract maintained by this plugin. The legacy class
-adapter remains for the published package. An incomplete interop API
-fails startup.
-
-For a **development checkout**, run the following from the root. The build
-uses a temporary copy of upstream sources and replaces the generated
-runtime workspace. Keep this build out of releases.
-
-```sh
-npm run runtime:parallel
-export CDS_REQUIRES_CAP2UI5_REQUIRE__OVERLAP=true
-```
-
-To return to the published version run the following.
-
-```sh
-unset CDS_REQUIRES_CAP2UI5_REQUIRE__OVERLAP
-sh scripts/assemble-runtime.sh --package 1.152.0
-npm install
-```
+Use multiple CAP instances with one shared database beyond what one process
+gives. SQLite has a single connection in the test project, so roundtrips
+take turns there whatever the runtime does: measure on PostgreSQL.
 
 ## Run the workload
 

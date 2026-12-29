@@ -6,17 +6,17 @@ description: Build, port or test server-driven SAPUI5 apps inside SAP CAP projec
 # cap2UI5
 
 Check the installed plugin and CAP versions, module format, app directory and
-existing service definitions before editing. The published 0.8 line bundles
-the translator and agent. In the split workspace they are optional packages.
-Use the declaration file and changelog for the version being targeted.
+existing service definitions before editing. The translator
+(`@cap2ui5/abap2js`) and the agent endpoint (`@cap2ui5/agent`) are optional
+packages beside the plugin. Use the declaration file and changelog for the
+version being targeted.
 
 ## Start with a runnable example
 
 Copy assets/counter.mjs to an unused file in srv/apps. Change the registered
-app name too. For a typed app on a build exporting defineScreen, compile
-assets/search.ts into the app directory. Keep source and emitted files
-separate. Use the existing service for domain operations and project only
-the columns the screen consumes.
+app name too. An app is one class given to defineApp, with one main(client);
+there is no second way to write one. Use the existing service for domain
+operations and project only the columns the screen consumes.
 
 - Render on check_on_navigated(), including returns from child apps.
   Load initial data once on check_on_init(). Use events for refresh.
@@ -35,6 +35,6 @@ the columns the screen consumes.
 
 Run the project's test suite. Exercise initial display and one event using
 the draft ID from the previous response. Verify the actual rendered view
-when editing bindings. In the framework checkout run npm run test:starter,
-npm run test:types and npm run test:browser. Use the versioned client reference
-at https://cap2ui5.github.io/docs/api/generated for signature lookup.
+when editing bindings. In the framework checkout run npm test and
+npm run test:browser. Use the versioned client reference
+at https://cap2ui5.github.io/cap2UI5/docs/api/generated for signature lookup.

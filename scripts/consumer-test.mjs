@@ -76,12 +76,14 @@ try {
   const published = process.argv.includes("--published");
   const latest = name => "@cap2ui5/"+name+"@latest";
   // --- pack, exactly as publish would ---------------------------------------
-  if (!published) for (const pkg of ["plugin", "runtime", "abap2js", "agent"]) {
+  if (!published) for (const pkg of ["plugin", "runtime", "abap2js", "agent", "samples"]) {
     run("npm", ["pack", "--pack-destination", dir], path.join(ROOT, pkg));
   }
   const tarballs = fs.readdirSync(dir).filter((f) => f.endsWith(".tgz"));
-  if (!published) check("the four packages pack", tarballs.length === 4, tarballs.join(" "));
+  if (!published) check("the five packages pack", tarballs.length === 5, tarballs.join(" "));
   const translator = tarballs.find((t) => t.startsWith("cap2ui5-abap2js-"));
+  // the samples are a development dependency, added with the translator below
+  const samples = tarballs.find((t) => t.startsWith("cap2ui5-samples-"));
 
   // --- a CAP project that has never heard of this repository ----------------
   // on the CAP versions the test project is on - which is what a CI leg that tests
@@ -140,7 +142,7 @@ ENDCLASS.
 `);
 
   run("npm", ["install", "--no-audit", "--no-fund",
-    ...published ? [latest("cds-plugin"),latest("agent")] : tarballs.filter((t) => t !== translator).map((t) => path.join(dir, t))], proj);
+    ...published ? [latest("cds-plugin"),latest("agent")] : tarballs.filter((t) => t !== translator && t !== samples).map((t) => path.join(dir, t))], proj);
   check("npm install of the plugin, the runtime and the agent endpoint succeeds", true);
 
   // --- the translator is a package of its own -------------------------------
@@ -150,7 +152,7 @@ ENDCLASS.
     !fs.existsSync(path.join(proj, "node_modules", "@abaplint", "core")));
   check("the plugin installs no cap2ui5 command",
     !fs.existsSync(path.join(proj, "node_modules", ".bin", "cap2ui5")));
-  run("npm", ["install", "--no-audit", "--no-fund", "--save-dev", ...published ? [latest("abap2js"),latest("samples")] : [path.join(dir, translator)]], proj);
+  run("npm", ["install", "--no-audit", "--no-fund", "--save-dev", ...published ? [latest("abap2js"),latest("samples")] : [path.join(dir, translator), path.join(dir, samples)]], proj);
 
   let translated;
   try {
@@ -272,9 +274,15 @@ ENDCLASS.
                  SEARCH: id ? "" : "?app_start=ZCL_PROBE", HASH: "", CONFIG: {} },
       XX: {}, MODEL: model } });
 
-    if (published) {
-      const apps=fs.readdirSync(path.join(proj,"node_modules/@cap2ui5/samples/srv/apps")).filter(f=>/^z2ui5_cl_smp_app_[0-9]+[.]js$/.test(f));
-      check("76 packaged samples present", apps.length===76);
+    // the samples as a project gets them: every one in the package, nothing of
+    // the gallery, the scripts or the tests, and each started from node_modules
+    {
+      const home=path.join(proj,"node_modules/@cap2ui5/samples");
+      const apps=fs.readdirSync(path.join(home,"srv/apps")).filter(f=>/^z2ui5_cl_smp_app_[0-9]+[.]js$/.test(f));
+      const here=fs.readdirSync(path.join(ROOT,"samples/srv/apps")).filter(f=>/^z2ui5_cl_smp_app_[0-9]+[.]js$/.test(f));
+      check("the samples package carries every sample", published ? apps.length>=76 : apps.length===here.length, `${apps.length}`);
+      const stray=["test","scripts","gallery",".github"].filter(d=>fs.existsSync(path.join(home,d)));
+      check("the samples package carries no tests, scripts or gallery", stray.length===0, stray.join(" "));
       async function sample(app,id="",event="",data={}) {
         const r=await fetch(url+"/rest/root/z2ui5",{method:"POST",headers:auth,body:body(id,event,data).replaceAll("ZCL_PROBE",app)});
         if(!r.ok) throw Error(app+" returned "+r.status);

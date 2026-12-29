@@ -4,7 +4,11 @@
 // `abap`. Nothing else is switched on; the tests are the real gate.
 module.exports = [
   {
-    ignores: ["node_modules/**", "runtime/**", ".upstream/**", ".protocol/**"],
+    // samples/, site/ and home/ are browser code, generated app modules and a
+    // VitePress theme, each with gates of its own (their tests, verify-refs);
+    // examples/stack is linted from here with its own eslint.config.js rules
+    ignores: ["**/node_modules/**", "runtime/**", ".upstream/**", ".protocol/**",
+      "samples/**", "site/**", "home/**", "examples/stack/gen/**", "_site/**", ".abap2UI5-samples/**"],
   },
   {
     files: ["**/*.{js,mjs,cjs}"],

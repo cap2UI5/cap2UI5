@@ -1,4 +1,4 @@
-module.exports = ({ client: c }) => `
+module.exports = (c) => `
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" displayBlock="true" height="100%">
   <Shell><Page title="cap2UI5 - Books">
     <SearchField value="${c._bind("search")}" search="${c._event("SEARCH")}" placeholder="Search by title"/>

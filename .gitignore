@@ -6,6 +6,7 @@ runtime/output/
 runtime/setup/
 runtime/downport/
 runtime/srv/
+runtime/LICENSE
 .upstream/
 # abap2UI5/protocol, checked out for scripts/conformance.mjs (which installs into it)
 .protocol/
@@ -20,3 +21,5 @@ test/project/screenshots/
 
 # scratch projects add.test.mjs writes (removed after the run)
 test/project/test/fixtures/.add-*
+_site/
+.abap2UI5-samples/

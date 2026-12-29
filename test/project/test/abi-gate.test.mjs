@@ -16,12 +16,9 @@
 // test here holds the two equal.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import path from "node:path";
 import { before, test } from "node:test";
-import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { locate } = require("@cap2ui5/cds-plugin/lib/runtime");
 const { defineApp, t } = require("@cap2ui5/cds-plugin");
 const abi = require("@cap2ui5/cds-plugin/lib/abi");
 const { methodName } = abi;
@@ -126,9 +123,11 @@ const FRAMEWORK_FIELDS = ["Z2UI5_IF_APP~ID_DRAFT", "Z2UI5_IF_APP~ID_APP"];
 // --- boot the runtime in-process, once ------------------------------------
 let Ref, App;
 before(async () => {
-  const rt = locate();
-  const { initializeABAP } = await import(pathToFileURL(path.join(rt.dir, "output", "init.mjs")).href);
-  await initializeABAP();
+  // the runtime as the plugin boots it, less the CAP draft store: its own
+  // initialize( ), and the plugin's interop bound to it
+  const host = await import("@abap2ui5/node-runtime");
+  await host.initialize({ draftSweepMs: 0 });
+  require("@cap2ui5/cds-plugin/lib/abi").bindAbi(host);
   Ref = abap.Classes["Z2UI5_CL_UI5_APP_HI_WORLD"];       // the transpiler's own emission
   App = defineApp("ZCL_ABI_PROBE", class {               // ours
     name = ""; count = 1; ratio = 1.5; flag = true; amount = t.packed(10, 2);
@@ -349,20 +348,36 @@ test("the draft structures have the components draft-store reads and writes", ()
   for (const f of DRAFT_FIELDS) assert.ok(fields("READ_INFO", "RESULT").includes(f), `READ_INFO result-${f}`);
 });
 
-test("the runtime package's entry point has what the plugin boots and serves through", async () => {
-  // lib/runtime.js boot( ) and cds-plugin.js: the package's documented
-  // exports (srv/host.d.ts) - not the transpiler's emission, but the other
-  // contract the plugin stands on, so a rename fails here and not at a start
+test("the runtime's host contract is the version the plugin is written against, with everything it calls", async () => {
+  // lib/runtime.js boot( ), lib/turn.js, lib/abi.js and cds-plugin.js: the
+  // package's documented exports (srv/host.d.ts), versioned by HOST_API. The
+  // plugin asks for the number; this holds that the number means what the
+  // plugin calls, so a runtime that drops one without raising it fails here.
+  const { HOST_API, hostContract } = require("@cap2ui5/cds-plugin/lib/runtime");
   const host = await import("@abap2ui5/node-runtime");
-  for (const name of ["initialize", "exclusive", "withSession"]) assert.equal(typeof host[name], "function", name);
+  assert.equal(host.HOST_API, HOST_API);
+  for (const name of ["initialize", "run", "exclusive", "outside", "withSession",
+    "registerClass", "attribute", "methodName", "parameters", "objectRef"]) {
+    assert.equal(typeof host[name], "function", name);
+  }
+  assert.equal(hostContract(host), host);
   const { compress } = await import("@abap2ui5/node-runtime/compress");
   assert.equal(typeof compress, "function");
-  const { framework } = await import("@abap2ui5/node-runtime/srv/framework.mjs");
-  const fw = framework();
-  assert.equal(typeof fw.cl_express_icf_shim.run, "function");
-  assert.equal(typeof fw.z2ui5_cl_ui5_srv_draft.set_instance, "function");
-  assert.equal(typeof fw.z2ui5_cl_ui5_app_cont.set_serializer, "function");
+  // what lib/draft-store.js and lib/define-exit.js address by class name
   assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].set_instance, "function");
+  assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].get_instance, "function");
+  assert.equal(typeof abap.Classes["Z2UI5_CX_UI5_UTIL_ERROR"], "function");
+  assert.equal(typeof abap.Classes["Z2UI5_CL_UI5_SRV_DRAFT"], "function");
+});
+
+test("a runtime that speaks another host contract is refused before anything boots, by a message naming both", () => {
+  const { hostContract } = require("@cap2ui5/cds-plugin/lib/runtime");
+  const fn = () => {};
+  // 1.152.0 and before: every function the plugin once sniffed for, and no number
+  const old = { initialize: fn, exclusive: fn, withSession: fn, outside: fn, registerClass: fn };
+  assert.throws(() => hostContract(old, "1.152.0"), /node-runtime 1\.152\.0 has no HOST_API.*written against HOST_API 1/s);
+  assert.throws(() => hostContract({ ...old, HOST_API: 2 }, "2.0.0"), /node-runtime 2\.0\.0 has HOST_API 2.*written against HOST_API 1/s);
+  assert.throws(() => hostContract(undefined, "0"), /no HOST_API/);
 });
 
 test("an app's ATTRIBUTES are the class's: set once, and an instance with other fields is refused", () => {
@@ -377,51 +392,4 @@ test("an app's ATTRIBUTES are the class's: set once, and an instance with other 
   });
   assert.deepEqual(Object.keys(Shifty.ATTRIBUTES).sort(), ["A", "Z2UI5_IF_APP~ID_APP", "Z2UI5_IF_APP~ID_DRAFT"]);
   assert.throws(() => new Shifty(), /every instance of an app has the same fields/);
-});
-
-test("lib/abi.js writes and reads the class format as the runtime's own interop does", async (ctx) => {
-  const file = path.join(locate().dir, "srv", "interop.mjs");
-  const fs = require("node:fs");
-  if (!fs.existsSync(file)) return ctx.skip("this runtime publishes no interop (srv/interop.mjs) - lib/abi.js's own is all there is");
-  const interop = await import(pathToFileURL(file).href);
-  const register = (name) => {
-    class Probe {}
-    abi.registerClass(Probe, { name, interfaces: ["z2ui5_if_app"], attributes: { mv_a: abi.attribute(t.string) }, replace: true });
-    return Probe;
-  };
-  const shape = (cls) => ({
-    name: cls.name, INTERNAL_TYPE: cls.INTERNAL_TYPE, INTERNAL_NAME: cls.INTERNAL_NAME,
-    IMPLEMENTED_INTERFACES: cls.IMPLEMENTED_INTERFACES, METHODS: cls.METHODS, STATIC_SUPER: cls.STATIC_SUPER,
-    ATTRIBUTES: Object.fromEntries(Object.entries(cls.ATTRIBUTES).map(([k, v]) => [k, { ...v, type: typeof v.type }])),
-  });
-  const plain = (ps) => ps.map((p) => ({ ...p, type: typeof p.type }));
-  const own = {
-    cls: shape(register("ZCL_ABI_OWN")),
-    params: plain(abi.parameters("Z2UI5_IF_CLIENT", "_EVENT")),
-    method: abi.methodName("Z2UI5_IF_APP", "MAIN"),
-  };
-  assert.equal(abi.bindAbi(interop), true);
-  try {
-    assert.equal(abi.published(), true);
-    const theirs = {
-      cls: shape(register("ZCL_ABI_OWN")),
-      params: plain(abi.parameters("Z2UI5_IF_CLIENT", "_EVENT")),
-      method: abi.methodName("Z2UI5_IF_APP", "MAIN"),
-    };
-    assert.deepEqual(own, theirs);
-  } finally {
-    abi.bindAbi(null);
-  }
-});
-
-test("adapter v1 checks whole host and framework interfaces before serving", () => {
-  const { contractV1, frameworkV1 } = require("@cap2ui5/cds-plugin/lib/host-contract");
-  const fn = () => {};
-  const legacy = { initialize: fn, exclusive: fn, withSession: fn };
-  assert.deepEqual(contractV1(legacy), {version: 1, interop: false, overlap: false});
-  assert.throws(() => contractV1(legacy, true), /outside/);
-  assert.throws(() => contractV1({...legacy, registerClass: fn, parameters: fn}), /attribute.*methodName.*objectRef/);
-  assert.throws(() => contractV1({...legacy, exclusive: null}), /exclusive/);
-  assert.throws(() => frameworkV1({}), /shim.run/);
-  assert.equal(contractV1({...legacy, outside: fn}, true).overlap, true);
 });

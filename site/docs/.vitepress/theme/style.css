@@ -1,0 +1,15 @@
+:root {
+    --vp-home-hero-name-color: #d03c4a;
+    --vp-c-brand-1: #d03c4a;
+    --vp-c-brand-2: #a83232;
+    --vp-c-brand-3: #d03c4a;
+    --vp-button-brand-bg: #d03c4a;
+    --vp-button-brand-border: #d03c4a;
+    --vp-button-brand-text: #ffffff;
+    --vp-button-brand-bg-hover: #a83232;
+    --vp-button-brand-border-hover: #a83232;
+}
+
+.roundtrip{text-align:center}.roundtrip div{background:var(--vp-c-bg-soft);border-radius:10px;padding:14px}
+.roundtrip span{display:block;color:var(--vp-c-brand-1);margin:10px auto}
+.dark{--vp-c-brand-1:#ff96a8}

@@ -7,7 +7,14 @@ version starts with 0, a minor release may break the API.
 
 ## [Unreleased]
 
-- Check installed CAP, runtime and plugin peers with doctor --json. Add the agent-app starter.
+### Removed
+
+- **Breaking: the commands `create`, `add`, `doctor`, `check` and `upgrade`
+  are gone**, with the starters they wrote and the unpublished
+  `create-cap2ui5` generator that shared them. `cap2ui5` has one command
+  again, `abap2js`. A first app in a CAP project is `cds add cap2ui5`, CAP's
+  own way to add a plugin's files; a project is `cds init`.
+
 - Translate bounded integer series, integer sorting, optional indexed reads, a single boolean row update, string predicates, splitting and additional loops. Unsupported variants still report their source position.
 
 ## [0.11.0] - 2026-12-22
