@@ -39,6 +39,8 @@
 // replaces that a synchronous chain cannot await - pinned to the ABAP method
 // by view-builder.test.mjs.
 
+const { classOf, box } = require("./abi");
+
 const TREE = Symbol("cap2ui5.viewBuilder");
 const ID = Symbol("id");
 const PARENT = Symbol("parent");
@@ -194,8 +196,8 @@ function renderOf(v) {
  *  is not passed either: an ABAP string cannot be null, and "null" in the
  *  view would be a bug nobody sees. */
 function valueParams(value) {
-  const S = (v) => new abap.types.String({ qualifiedName: "STRING" }).set(String(v));
-  const B = (v) => new abap.types.Character(1, { qualifiedName: "ABAP_BOOL" }).set(v ? "X" : " ");
+  const S = box.string;
+  const B = box.bool;
   const out = {};
   if (value.v != null) out.v = S(value.v);
   if (value.b != null) out.b = B(value.b);
@@ -210,8 +212,8 @@ function valueParams(value) {
  * ABAP app's error.
  */
 async function render(builder, upTo = builder[TREE].ops.length) {
-  const VB = abap.Classes["Z2UI5_CL_UI5_VIEW_BUILDER"];
-  const S = (v) => new abap.types.String({ qualifiedName: "STRING" }).set(v);
+  const VB = classOf("Z2UI5_CL_UI5_VIEW_BUILDER");
+  const S = box.string;
   const refs = new Map([[0, await VB.factory()]]);
   for (const step of builder[TREE].ops.slice(0, upTo)) {
     const self = refs.get(step.on).get();

@@ -5,7 +5,7 @@ const { boundPath, boxOf, isBoxed, S, B, stringTable } = require("./types");
 const { stringList } = require("./interface");
 const { boxIn, DRAFT_APP, TOK_LEFT, presetFields, atCallSite } = require("./client");
 const { renderOf } = require("../view-builder");
-const { parameterBox, objectRef } = require("../abi");
+const { parameterBox, objectRef, classOf, classNames } = require("../abi");
 
 async function flush(rt) {
   const { c, app, plain, bound, placeholders, sites, queue, TOK_PREFIX, TOK_RE } = rt;
@@ -142,11 +142,11 @@ async function flush(rt) {
       await app.constructor_();
       presetFields(app, written, "client.nav_app_call( )");
     } else if (typeof app === "string" || typeof app === "function") {
-      const Cls = typeof app === "function" ? app : abap.Classes[app.toUpperCase()];
+      const Cls = typeof app === "function" ? app : classOf(app);
       if (!Cls) {
         throw new Error(
           `client.nav_app_call( "${app}" ): no app of that name is registered. ` +
-            `Known: ${Object.keys(abap.Classes).filter((k) => k.startsWith("Z")).slice(0, 20).join(", ")}…`,
+            `Known: ${classNames().filter((k) => k.startsWith("Z")).slice(0, 20).join(", ")}…`,
         );
       }
       instance = await new Cls().constructor_();

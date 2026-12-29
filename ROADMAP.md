@@ -66,9 +66,12 @@ on them happens there first:
   a time, swapped around `outside( )`. Real parallelism inside one process
   would be a change to that model - upstream's to make, if at all. Until
   then the answer to load is instances, and item 1 measures it.
-- **The framework classes the plugin still names** (the error class, the
-  user exit, the shipped draft service - `abi-gate.test.mjs`): each is a
-  candidate for an interop export.
+- **The value format**: the plugin and the agent still build and read the
+  runtime's boxes themselves (`abap.types` and a class's statics, in
+  `plugin/lib/app/` and `agent/lib/policy.js` - `abi-gate.test.mjs` holds
+  them). The framework classes the plugin once named are exports now; this
+  is what is left of the transpiler's format on this side, and a candidate
+  for the same treatment.
 
 ## 4. Then, and only on evidence from 1 and 2
 

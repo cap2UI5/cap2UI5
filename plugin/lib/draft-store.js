@@ -9,7 +9,7 @@
 // store is async.
 const cds = require("@sap/cds");
 const { outside, inFramework } = require("./turn");
-const { parameterBox } = require("./abi");
+const { parameterBox, box, bound } = require("./abi");
 const { INSERT, SELECT, UPDATE, DELETE } = cds.ql;
 
 /** A query of the store, run through outside( ) (lib/turn.js): where the
@@ -18,18 +18,14 @@ const { INSERT, SELECT, UPDATE, DELETE } = cds.ql;
  *  way in this roundtrip's transaction, which cds.context carries. */
 const run = (query) => outside(() => cds.run(query));
 
-const S = (v = "") => new abap.types.String().set(v);
-
 /** A correctly typed value for one interface parameter, built from the
  *  interface's own signature rather than hand-rolled - so it cannot drift
  *  from the ABAP declaration. */
 const typed = (method, param) => parameterBox("Z2UI5_IF_UI5_DRAFT_STORE", method, param);
 
-function notFound() {
-  return new abap.Classes["Z2UI5_CX_UI5_UTIL_ERROR"]().constructor_({
-    val: S("NO_DRAFT_ENTRY_OF_PREVIOUS_REQUEST_FOUND"),
-  });
-}
+/** The framework's own "not found", as the shipped store raises it - the
+ *  runtime makes it (draftNotFound( ), its host contract). */
+const notFound = () => bound().draftNotFound();
 
 /** Whoever CAP says is asking. The contract the interface documents is that a
  *  draft belongs to its creator and reads answer "not found" for anybody else -
@@ -61,10 +57,9 @@ const who = () => {
 const DEFAULT_EXP_HOURS = 4;
 async function expiryHours() {
   try {
-    const cfg = parameterBox("Z2UI5_IF_UI5_EXIT", "SET_CONFIG_HTTP_POST", "CS_CONFIG");
-    const exit = (await abap.Classes["Z2UI5_CL_UI5_USER_EXIT"].get_instance()).get();
-    await exit.z2ui5_if_ui5_exit$set_config_http_post({ cs_config: cfg });
-    const h = Number(cfg.get().draft_exp_time_in_hours.get());
+    // the runtime asks the exit and keeps the answer within the shipped
+    // store's bounds (draftExpiryHours( ), its host contract)
+    const h = await bound().draftExpiryHours();
     return h > 0 ? h : DEFAULT_EXP_HOURS;
   } catch {
     return DEFAULT_EXP_HOURS;      // the cleanup keeps running on the default
@@ -77,7 +72,7 @@ async function expiryHours() {
  *  bigint) - hence Number( ). */
 async function count(query) {
   const r = await run(query);
-  return new abap.types.Integer().set(Number(r?.n ?? 0));
+  return box.integer(Number(r?.n ?? 0));
 }
 
 /** registered as an ABAP class at boot - lib/runtime.js */
@@ -149,7 +144,7 @@ class ZCL_CDS_DRAFT_STORE {
     const r = await run(
       SELECT.one.from(Drafts).columns("id", "owner").where({ id: String(INPUT.id.get()).trim() }));
     const ok = !!r && r.owner === who();          // an ownerless row is nobody's - see #read
-    return new abap.types.Character(1).set(ok ? "X" : " ");
+    return box.bool(ok);
   }
 
   // COUNT( * ) in the database, as the shipped store counts - not every id
@@ -178,9 +173,7 @@ class ZCL_CDS_DRAFT_STORE {
     try {
       const keep = Number(INPUT.keep.get());
       if (!(keep > 0)) return;
-      const shipped = abap.Classes["Z2UI5_CL_UI5_SRV_DRAFT"];
-      const window = Math.max(Number(shipped.c_min_keep_per_chain.get()),
-        Math.min(keep, Number(shipped.c_max_keep_per_chain.get())));
+      const window = bound().draftChainWindow(keep);
       const d = INPUT.draft.get();
       const text = (v) => String(v.get()).trim();
       const stop = new Set((INPUT.t_protect?.array() ?? []).map(text));

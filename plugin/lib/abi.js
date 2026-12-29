@@ -4,12 +4,15 @@
 // contract of @abaplint/transpiler; abi-gate.test.mjs holds every touchpoint.
 //
 // The runtime publishes it (srv/interop.mjs: registerClass( ), attribute( ),
-// methodName( ), parameters( ), objectRef( )) as part of its host contract
-// (HOST_API, lib/runtime.js), held there against classes the transpiler
-// emitted - so a transpiler bump fails in abap2UI5, not here. lib/runtime.js
-// binds those exports at boot, and this module is the plugin's one door to
-// them. What it still reads of the format itself is classInfo( ) and the two
-// boxes at the end; abi-gate.test.mjs holds those.
+// methodName( ), parameters( ), classOf( ), classInfo( ), objectRef( ), box)
+// as part of its host contract (HOST_API, lib/runtime.js), held there
+// against classes the transpiler emitted - so a transpiler bump fails in
+// abap2UI5, not here. lib/runtime.js binds those exports at boot, and this
+// module is the plugin's one door to them: no module of the plugin reads
+// abap.Classes or a class's statics itself. What the plugin does read and
+// build itself is the VALUE format - the boxes of abap.types an app's state
+// is made of (lib/app/types.js, lib/app/flush.js); abi-gate.test.mjs holds
+// that.
 
 // The booted runtime, for the process and not for this module: a project can
 // end up with two copies of the plugin (lib/define-exit.js says how), and an
@@ -31,14 +34,22 @@ const bound = () => {
  *  name the runtime has already, unless `replace` */
 const registerClass = (cls, options) => bound().registerClass(cls, options);
 
+/** A class or an interface of the runtime by its ABAP name - undefined for
+ *  none, and before the boot: what a module asks to learn whether a name is
+ *  taken, or whether the runtime is there at all. */
+const classOf = (name) => globalThis[HOST]?.classOf(name);
+
+/** the names of the runtime's global classes and interfaces */
+const classNames = () => globalThis[HOST]?.classNames() ?? [];
+
 /** What registerClass( ) - or the transpiler - made of a class: its ABAP
- *  name (null for none), interfaces and ATTRIBUTES. Read here, so that no
- *  other module reads the format. */
+ *  name (null for none), interfaces and ATTRIBUTES. */
 function classInfo(cls) {
+  const info = globalThis[HOST]?.classInfo(cls);
   return {
-    name: cls?.INTERNAL_NAME ?? null,
-    interfaces: cls?.IMPLEMENTED_INTERFACES ?? [],
-    attributes: cls?.ATTRIBUTES ?? {},
+    name: info?.name ?? null,
+    interfaces: info?.interfaces ?? [],
+    attributes: info?.attributes ?? {},
   };
 }
 
@@ -51,9 +62,12 @@ const methodName = (interfaceName, method) => bound().methodName(interfaceName, 
 /** a method's parameters in declaration order: { name, kind, optional, type } -
  *  null where the class or the method is not there */
 function parameters(className, method) {
-  const cls = globalThis.abap?.Classes?.[String(className).toUpperCase()];
-  if (!cls?.METHODS?.[String(method).toUpperCase()]) return null;
-  return bound().parameters(className, method);
+  if (!classOf(className)) return null;
+  try {
+    return bound().parameters(className, method);
+  } catch {
+    return null;                                   // the class is there, the method is not
+  }
 }
 
 /** a new box of a parameter's type */
@@ -66,10 +80,16 @@ function parameterBox(className, method, name) {
 /** a reference typed to the interface, holding the instance */
 const objectRef = (instance, interfaceName) => bound().objectRef(instance, interfaceName);
 
-/** a `TYPE REF TO data` box, as the transpiler declares one: a Character(4)
- *  stands in for the type, and `generic` says it is a placeholder - from
- *  @abaplint/runtime 2.15 on, `?=` checks the pointer against the type of a
- *  reference that is not generic. An older runtime ignores the flag. */
-const genericDataRef = () => new abap.types.DataReference(new abap.types.Character(4), { generic: true });
+/** the boxes the framework's parameters take: a string, an abap_bool, an
+ *  integer - and an initial `TYPE REF TO data` */
+const box = {
+  string: (v) => bound().box.string(v),
+  bool: (v) => bound().box.bool(v),
+  integer: (n) => bound().box.integer(n),
+};
+const genericDataRef = () => bound().box.dataRef();
 
-module.exports = { bindAbi, bound, registerClass, classInfo, attribute, methodName, parameters, parameterBox, objectRef, genericDataRef };
+module.exports = {
+  bindAbi, bound, registerClass, classOf, classNames, classInfo, attribute, methodName, parameters, parameterBox, objectRef, box,
+  genericDataRef,
+};

@@ -24,7 +24,18 @@ starts with 0, a minor release may break the API.
   transpiler's class format in `lib/abi.js`, the serial fallback in
   `lib/turn.js`. A runtime that speaks another contract is refused at
   startup, by a message naming both versions. Consequence: this version needs
-  a runtime that has `HOST_API` 1 - the first release after abap2UI5 1.153.0.
+  a runtime that has `HOST_API` 1.
+- **No framework class is addressed by its name for what the runtime
+  exports.** The user exit is installed with the runtime's `setExit( )`; the
+  draft store takes the expiry, the chain window and the "not found"
+  exception from `draftExpiryHours( )`, `draftChainWindow( )` and
+  `draftNotFound( )`; a class is looked up with `classOf( )`, described by
+  `classInfo( )`, and the view builder's values are the runtime's `box`.
+  These exports were added to `HOST_API` 1, which an addition does not
+  raise - so the plugin asks for them by name at startup and refuses a
+  runtime that lacks one, naming it. What the plugin still builds and reads
+  itself is the value format of an app's state (`abap.types`, in
+  `lib/app/`).
 - **A roundtrip always gives the framework to the next one while it waits**
   for the database or an async `main( )`. That was so only where the runtime
   had `outside( )`; it is part of the contract now, so there is one behaviour
