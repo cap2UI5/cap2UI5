@@ -1,15 +1,13 @@
-// A slow roundtrip can be everybody's: with a runtime that keeps the turn for
-// the whole roundtrip (no outside( ), lib/turn.js), and on SQLite, whose one
-// connection the roundtrip's transaction holds, a main( ) that awaits holds
-// every other user's roundtrip behind it - and one that never settled held
-// the process for good, with nothing in the log to say why every app stood
-// still.
+// A slow roundtrip can be everybody's: on SQLite, whose one connection the
+// roundtrip's transaction holds, a main( ) that awaits holds every other
+// user's roundtrip behind it - and one that never settled held the process
+// for good, with nothing in the log to say why every app stood still.
 //
 //   - an async main( ) may take cds.requires.cap2ui5.timeout milliseconds;
 //     then its roundtrip is given up with a 504 and the next one runs;
 //   - a roundtrip that took a second or more behind others says so in the log;
-//   - where the turn is given away and the database has more than one
-//     connection, nobody waits (turn.test.mjs).
+//   - on a database with more than one connection nobody waits: a main( )
+//     that awaits gives the framework away (turn.test.mjs).
 //
 // A child process: the timeout is a setting only the environment can make.
 import assert from "node:assert/strict";
@@ -18,8 +16,8 @@ import { SQLITE, action, boot, logged, post } from "./server.mjs";
 
 const SLOW = "ZCL_JS_SLOW";
 const HELLO = "ZCL_JS_HELLO";
-/** whether bob's roundtrip waits for alice's: the child's log says whether it gives the turn away */
-const serialized = () => SQLITE || !/give the framework to the next one/.test(s.out());
+/** whether bob's roundtrip waits for alice's: only where the database has one connection */
+const serialized = () => SQLITE;
 let s;
 before(async () => { s = await boot("timeout", { env: { CDS_REQUIRES_CAP2UI5_TIMEOUT: "1500" } }); });
 after(() => s?.kill());
@@ -30,7 +28,7 @@ const start = async (app, user) => {
   return r.json.S_FRONT.ID;
 };
 
-test("a roundtrip that waited behind a slow main( ) is answered - and the log names the wait", async () => {
+test("a roundtrip that came in behind a slow main( ) is answered - and where it waited, the log names the wait", async () => {
   const slow = await start(SLOW, "alice");
   const hello = await start(HELLO, "bob");
   const waiting = post(s.url, { app: SLOW, id: slow, event: "WAIT", model: { MS: 1200 }, user: "alice" });

@@ -15,8 +15,7 @@ import { appendFileSync } from "node:fs";
 const servers = [];
 try {
   for (let i = 0; i < workers; i++) servers.push(await boot("load " + i));
-  const overlap = servers.every(s => s.out().includes("give the framework"));
-  console.log(JSON.stringify({version, commit: abap2ui5?.commit, overlap, workers, rounds, delay, db: SQLITE ? "sqlite" : "postgres"}));
+  console.log(JSON.stringify({version, commit: abap2ui5?.commit, workers, rounds, delay, db: SQLITE ? "sqlite" : "postgres"}));
   for (const users of [1, 10, 50, 100]) {
     const times = [];
     let bytes = 0;
@@ -45,7 +44,7 @@ try {
     // RSS at round completion, summed across the server processes only.
     const rssKiB = process.platform === "win32" ? null : servers.reduce((total,s) =>
       total + Number(execFileSync("ps",["-o","rss=","-p",String(s.pid)],{encoding:"utf8"})),0);
-    const row = {version, overlap, workers, rounds, delay, rssKiB, users, requests: times.length, rps: +rps.toFixed(1), p50: pct(50),
+    const row = {version, workers, rounds, delay, rssKiB, users, requests: times.length, rps: +rps.toFixed(1), p50: pct(50),
       p95: pct(95), p99: pct(99), meanResponseBytes: Math.round(bytes / times.length)};
     console.log(JSON.stringify(row));
     if(process.env.LOAD_REPORT) appendFileSync(process.env.LOAD_REPORT,JSON.stringify(row)+"\n");
