@@ -191,6 +191,19 @@ the frontend in the runtime 0.3.x pins sends none. Upgrade to
 0.4.0, or give the roundtrip path a route of its own — see
 [Deployment](../reference/deployment#the-approuter-and-its-csrf-token).
 
+## 403 on every request to a local approuter
+
+The approuter answers `403 Forbidden` to the first GET, before any login, and
+logs `Secure flag on session cookie is enforced but the request is sent over
+unencrypted connection`. That is `@sap/approuter` from 24.0.0 on, not the
+plugin: its session cookie is `__Host-JSESSIONID`, which is `Secure`, so it
+refuses plain HTTP. On BTP nothing changes - the platform terminates TLS and
+says so with `X-Forwarded-Proto: https`. Run locally over `http://`, either
+give the approuter TLS (`httpsOptions` of `approuter().start( )`, as
+`test/project/test/fixtures/approuter/tls.js` does) or set
+`SESSION_COOKIE_HOST_PREFIX=false` for that run, which brings the old cookie
+back.
+
 ## 504 on the roundtrip
 
 Since plugin 0.6.0. (In 0.5.0 a `main( )` that never settles holds the

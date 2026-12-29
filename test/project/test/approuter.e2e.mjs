@@ -15,13 +15,21 @@
 // under test is the approuter's session, its CSRF token and its forwarding -
 // not the token.
 //
+// The approuter serves TLS, as it is reached on BTP: from 24.0.0 on its
+// session cookie is `__Host-JSESSIONID`, which a browser takes over HTTPS
+// only, and the approuter answers a request over plain HTTP with 403. The
+// certificate is self-signed, made by `openssl` for this run and trusted by
+// this browser context alone (fixtures/approuter/tls.js starts the approuter
+// with it). SESSION_COOKIE_HOST_PREFIX=false would bring the old cookie and
+// plain HTTP back - and test a mode a deployment does not run in.
+//
 // Runs with the browser test (`npm run test:browser`). UI5_DIST and
 // UI5_BYPASS_CSP work as they do there (browser.e2e.mjs).
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
-import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -29,7 +37,7 @@ import { URL } from "node:url";
 import { chromium } from "playwright";
 import { TEST_PROJECT, boot, freePort } from "./server.mjs";
 
-const APPROUTER = createRequire(import.meta.url).resolve("@sap/approuter/approuter.js", { paths: [TEST_PROJECT] });
+const FIXTURE = path.join(TEST_PROJECT, "test", "fixtures", "approuter");
 const DIST = process.env.UI5_DIST;
 const MIME = { ".js": "application/javascript", ".css": "text/css", ".json": "application/json",
   ".properties": "text/plain", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf" };
@@ -66,9 +74,24 @@ function standInUaa(port) {
   return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve({ calls, close: () => server.close() })));
 }
 
-let cap, uaa, router, routerOut = "", browser;
+/** A key and a self-signed certificate for 127.0.0.1, valid for this run. */
+function selfSigned(dir) {
+  const key = path.join(dir, "key.pem"), cert = path.join(dir, "cert.pem");
+  try {
+    execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+      "-keyout", key, "-out", cert, "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
+    { stdio: ["ignore", "ignore", "pipe"] });
+  } catch (e) {
+    throw new Error(`this test needs openssl, for the approuter's certificate: ${e.stderr?.toString().trim() || e.message}`);
+  }
+  return { key, cert };
+}
+
+let cap, uaa, router, routerOut = "", browser, tls;
 let port;
 before(async () => {
+  tls = fs.mkdtempSync(path.join(os.tmpdir(), "cap2ui5-approuter-"));
+  const { key, cert } = selfSigned(tls);
   cap = await boot("behind the approuter", { env: { CDS_REQUIRES_AUTH_KIND: "dummy" } });
   const uaaPort = freePort();
   uaa = await standInUaa(uaaPort);
@@ -76,9 +99,9 @@ before(async () => {
   const xsuaa = { label: "xsuaa", name: "uaa", tags: ["xsuaa"], credentials: {
     clientid: "sb-cap2ui5", clientsecret: "secret", url: `http://127.0.0.1:${uaaPort}`,
     uaadomain: "127.0.0.1", xsappname: "cap2ui5", identityzone: "test", tenantmode: "dedicated" } };
-  router = spawn(process.execPath, [APPROUTER], {
-    cwd: path.join(TEST_PROJECT, "test", "fixtures", "approuter"),
-    env: { ...process.env, PORT: String(port), VCAP_SERVICES: JSON.stringify({ xsuaa: [xsuaa] }),
+  router = spawn(process.execPath, [path.join(FIXTURE, "tls.js")], {
+    cwd: FIXTURE,
+    env: { ...process.env, PORT: String(port), TLS_KEY: key, TLS_CERT: cert, VCAP_SERVICES: JSON.stringify({ xsuaa: [xsuaa] }),
       destinations: JSON.stringify([{ name: "backend", url: `http://127.0.0.1:${cap.port}`, forwardAuthToken: true }]) },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -95,10 +118,11 @@ after(async () => {
   router?.kill();
   uaa?.close();
   cap?.kill();
+  if (tls) fs.rmSync(tls, { recursive: true, force: true });
 });
 
 test("a roundtrip through the approuter fetches its CSRF token and is answered", async () => {
-  const context = await browser.newContext({ bypassCSP: process.env.UI5_BYPASS_CSP === "1" });
+  const context = await browser.newContext({ bypassCSP: process.env.UI5_BYPASS_CSP === "1", ignoreHTTPSErrors: true });
   if (DIST) {
     await context.route("https://sdk.openui5.org/**", async (route) => {
       const p = new URL(route.request().url()).pathname.replace(/^\/resources\/sap-ui-cachebuster\//, "/resources/");
@@ -118,10 +142,12 @@ test("a roundtrip through the approuter fetches its CSRF token and is answered",
       sent: r.request().headers()["x-csrf-token"], answered: r.headers()["x-csrf-token"] });
   });
 
-  await page.goto(`http://127.0.0.1:${port}/rest/root/z2ui5?app_start=ZCL_JS_HELLO`, { waitUntil: "domcontentloaded" });
+  await page.goto(`https://127.0.0.1:${port}/rest/root/z2ui5?app_start=ZCL_JS_HELLO`, { waitUntil: "domcontentloaded" });
   const input = page.locator("input.sapMInputBaseInner").first();
   await input.waitFor({ timeout: 60_000 });
   assert.deepEqual(uaa.calls, ["GET /oauth/authorize", "POST /oauth/token"], "the approuter's login");
+  const session = (await context.cookies()).filter((c) => /JSESSIONID$/.test(c.name));
+  assert.deepEqual(session.map((c) => [c.name, c.secure]), [["__Host-JSESSIONID", true]], "the approuter's session cookie");
 
   await input.fill("Router");
   await page.getByRole("button", { name: "Go", exact: true }).click();

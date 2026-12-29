@@ -34,7 +34,7 @@
     "@cap-js/cds-test": "^1.0.2",
     "@cap2ui5/abap2js": "*",
     "@modelcontextprotocol/sdk": "^1.30.1",
-    "@sap/approuter": "^23.5.0",
+    "@sap/approuter": "^24.0.0",
     "@sap/cds-mtxs": "^4.2.3",
     "@sap/xssec": "^4",
     "playwright": "^1.63.0"

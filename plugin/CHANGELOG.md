@@ -41,6 +41,14 @@ starts with 0, a minor release may break the API.
   had `outside( )`; it is part of the contract now, so there is one behaviour
   to test and to reason about under load.
 
+- **The approuter test runs on `@sap/approuter` 24, over TLS.** From 24.0.0
+  on the approuter's session cookie is `__Host-JSESSIONID`, which is `Secure`,
+  and it answers plain HTTP with `403`. The test starts the approuter with a
+  self-signed certificate (made by `openssl` for the run) and holds the
+  cookie's name and flag; the CSRF handshake behind it is unchanged. Nothing
+  changes in the plugin. A local approuter over `http://` needs TLS or
+  `SESSION_COOKIE_HOST_PREFIX=false` - see Troubleshooting.
+
 ### Removed
 
 - **Breaking: `cds.requires.cap2ui5.require_overlap`.** It refused a runtime

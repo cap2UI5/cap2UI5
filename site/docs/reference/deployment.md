@@ -151,6 +151,8 @@ the roundtrip again with it — the handshake
 The plugin's suite runs it in a browser since 0.9.0: a real `@sap/approuter`
 with an `xsuaa` route and the protection on, in front of the test project,
 logging in against a stand-in for XSUAA (`test/project/test/approuter.e2e.mjs`).
+Since `@sap/approuter` 24.0.0 that run is over TLS, with the approuter's
+`__Host-JSESSIONID` session cookie - the mode a deployment runs in.
 What it has not been run against is an approuter bound to a real XSUAA or IAS
 instance.
 
