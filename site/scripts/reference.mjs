@@ -4,7 +4,8 @@
 // "channel" to describe.
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
+import { API } from 'typescript/sync'
+import { SyntaxKind, isInterfaceDeclaration, isMethodSignatureDeclaration } from 'typescript/ast'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -29,15 +30,22 @@ try {
 } catch {}
 const root = 'https://github.com/cap2UI5/cap2UI5/blob/' + ref
 
-const source = ts.createSourceFile('index.d.ts', read('index.d.ts'), ts.ScriptTarget.Latest, true)
-assert.equal(source.parseDiagnostics.length, 0, 'plugin/index.d.ts does not parse')
-const client = source.statements.find(s => ts.isInterfaceDeclaration(s) && s.name.text === 'Client')
+// TypeScript 7 has no compiler in the package any more: the parser is the
+// native one, asked through its API, and a file's syntax errors are the
+// program's to report (`parseDiagnostics` on the source file is gone).
+const api = new API()
+const declarations = path.join(REPO, 'plugin', 'index.d.ts')
+const program = api.createProgram([declarations], { noLib: true, noResolve: true, types: [] })
+const source = program.getSourceFile(declarations)
+assert(source, 'plugin/index.d.ts is not in the program')
+assert.equal(program.getSyntacticDiagnostics(declarations).length, 0, 'plugin/index.d.ts does not parse')
+const client = source.statements.find(s => isInterfaceDeclaration(s) && s.name.text === 'Client')
 assert(client, 'plugin/index.d.ts declares no interface Client')
-const methods = client.members.filter(ts.isMethodSignature)
+const methods = client.members.filter(isMethodSignatureDeclaration)
 for (const name of ['_bind', '_event', 'view_display', 'check_on_navigated'])
   assert(methods.some(m => m.name.getText() === name), 'Client has no ' + name)
 
-const exported = source.statements.filter(s => s.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) && s.name)
+const exported = source.statements.filter(s => s.modifiers?.some(m => m.kind === SyntaxKind.ExportKeyword) && s.name)
 assert(exported.some(s => s.name.getText() === 'defineApp'), 'plugin/index.d.ts does not export defineApp')
 const signatures = exported.map(s => {
   const name = s.name.getText()
@@ -58,3 +66,4 @@ fs.writeFileSync(path.join(SITE, 'docs/api/generated.md'),
   '[Plugin guide](' + root + '/plugin/README.md) · [Changes](' + root + '/plugin/CHANGELOG.md)\n\n' +
   '## Signatures\n\n' +
   signatures.join('\n\n') + '\n')
+api.close()
