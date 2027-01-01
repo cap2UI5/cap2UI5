@@ -15,6 +15,16 @@
 // under test is the approuter's session, its CSRF token and its forwarding -
 // not the token.
 //
+// The approuter is left at its defaults, and since @sap/approuter 24 those
+// are a session cookie named `__Host-JSESSIONID` with `Secure` forced, and a
+// 403 for every request that did not arrive over TLS ("Secure flag on session
+// cookie is enforced but the request is sent over unencrypted connection").
+// On the platform a router in front terminates TLS and says so in
+// `X-Forwarded-Proto: https`; nothing terminates TLS here, so the browser
+// sends that header itself and the stand-in sends it back to the http address
+// the approuter listens on. `SESSION_COOKIE_HOST_PREFIX=false` would have
+// been the other way - and a test of a cookie no deployment has.
+//
 // Runs with the browser test (`npm run test:browser`). UI5_DIST and
 // UI5_BYPASS_CSP work as they do there (browser.e2e.mjs).
 import assert from "node:assert/strict";
@@ -44,6 +54,7 @@ function standInUaa(port) {
     calls.push(`${req.method} ${u.pathname}`);
     if (u.pathname === "/oauth/authorize") {
       const back = new URL(u.searchParams.get("redirect_uri"));
+      back.protocol = "http:";                        // the approuter says https (X-Forwarded-Proto) and listens on http
       back.searchParams.set("code", "code");
       if (u.searchParams.has("state")) back.searchParams.set("state", u.searchParams.get("state"));
       res.writeHead(302, { Location: back.href });
@@ -98,7 +109,8 @@ after(async () => {
 });
 
 test("a roundtrip through the approuter fetches its CSRF token and is answered", async () => {
-  const context = await browser.newContext({ bypassCSP: process.env.UI5_BYPASS_CSP === "1" });
+  const context = await browser.newContext({ bypassCSP: process.env.UI5_BYPASS_CSP === "1",
+    extraHTTPHeaders: { "x-forwarded-proto": "https" } });   // what the platform's router says in front of the approuter
   if (DIST) {
     await context.route("https://sdk.openui5.org/**", async (route) => {
       const p = new URL(route.request().url()).pathname.replace(/^\/resources\/sap-ui-cachebuster\//, "/resources/");
@@ -122,6 +134,8 @@ test("a roundtrip through the approuter fetches its CSRF token and is answered",
   const input = page.locator("input.sapMInputBaseInner").first();
   await input.waitFor({ timeout: 60_000 });
   assert.deepEqual(uaa.calls, ["GET /oauth/authorize", "POST /oauth/token"], "the approuter's login");
+  const session = (await context.cookies()).filter((c) => c.name.endsWith("JSESSIONID"));
+  assert.deepEqual(session.map((c) => [c.name, c.secure]), [["__Host-JSESSIONID", true]], "the approuter's session cookie, at its default");
 
   await input.fill("Router");
   await page.getByRole("button", { name: "Go", exact: true }).click();
